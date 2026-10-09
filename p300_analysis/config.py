@@ -1,4 +1,4 @@
-"""Настройки анализа ранних VEP; времена окон указаны в миллисекундах."""
+"""Параметры анализа ранних VEP; временные окна заданы в миллисекундах."""
 
 from pathlib import Path
 
@@ -40,8 +40,7 @@ SUBJECT_COMPONENTS = {
     (1, 3): 1,
 }
 
-# Окна пиков, мс. Настраиваются один раз на среднем ERP человека.
-# P100 — рабочая метка положительного пика; поиск до 155 мс.
+# Окна пиков, мс; общие для всех условий человека.
 P100_TEMPLATE_WINDOW = (60, 155)
 NEG_TEMPLATE_END = 210
 PEAK_MIN_GAP_MS = 20
@@ -54,7 +53,7 @@ PEAK_SMOOTH_MS = 10
 SUBJECT_PEAK_WINDOW_OVERRIDES = {}
 
 # Нормировка и диагностика
-# P100 и NEG нормируются РАЗДЕЛЬНО; латентности не нормируются.
+# AMP_NORM: "subject", "group" или None; P100 и NEG нормируются раздельно.
 AMP_NORM = "subject"
 SHOW_SUBJECT_LINES = True
 TOPO_SPHERE = None
@@ -63,11 +62,11 @@ TOPO_MAX_COLS = 3
 # Подготовка данных и обучение xDAWN
 ALIGN_MAX_ISI_ERR_MS = 25.0
 N_COMPONENTS = 4
-# Окно обучения xDAWN, мс; сохраняем исходный выбор.
+# Окно обучения xDAWN, мс
 XDAWN_TRAIN_START = 70
 XDAWN_TRAIN_END = 180
 
-# Пути не зависят от рабочей директории
+# Входные данные
 BASE_DATA_DIR = Path(__file__).resolve().parent / "data"
 DATA_FOLDERS_DICT = {
     0: ['2026_07_24', '2026_07_31_1', '2026_07_31_2', '2026_08_06_1', '2026_08_06_2'],

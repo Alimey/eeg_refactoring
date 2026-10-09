@@ -10,13 +10,7 @@ from config import (
 
 
 def fit_xdawn(all_epochs):
-    """
-    Обучает xDAWN на окне XDAWN_TRAIN_START..XDAWN_TRAIN_END.
-
-    Вариант A: обучение идёт на ОДНОМ классе "stim" по всем эпохам сразу, без
-    разбиения по dE. Все контрасты используют один фильтр. Обучение и анализ
-    идут на тех же данных: это описательный анализ, не независимая валидация.
-    """
+    """Обучает xDAWN на всех эпохах в заданном окне без разделения по контрастам."""
     train_epochs = all_epochs.copy().crop(
         tmin=XDAWN_TRAIN_START / 1000.0,
         tmax=XDAWN_TRAIN_END / 1000.0

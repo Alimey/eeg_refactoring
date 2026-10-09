@@ -1,4 +1,4 @@
-"""Существующий групповой анализ xDAWN / ранних VEP."""
+"""Групповой анализ ранних VEP с xDAWN."""
 
 from config import AMP_NORM
 from group_analysis import collect_subject_results, normalize_amplitudes
