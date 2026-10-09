@@ -182,11 +182,7 @@ cython_debug/
 .abstra/
 
 # Visual Studio Code
-#  Visual Studio Code specific template is maintained in a separate VisualStudioCode.gitignore 
-#  that can be found at https://github.com/github/gitignore/blob/main/Global/VisualStudioCode.gitignore
-#  and can be added to the global gitignore or merged into this file. However, if you prefer, 
-#  you could uncomment the following to ignore the entire vscode folder
-# .vscode/
+.vscode/
 
 # Ruff stuff:
 .ruff_cache/
@@ -211,3 +207,7 @@ __marimo__/
 *.bdf
 *.sm
 *.fif
+
+# EEG analysis outputs (rules consolidated from p300_analysis/.gitignore)
+/p300_analysis/**/results/
+/p300_analysis/primary_research/redacted.zip
