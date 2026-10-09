@@ -33,7 +33,7 @@ from config import (
 
 
 def apply_plot_style():
-    """Общий стиль экрана и постера без повторения словарей настроек."""
+    """Настраивает экранный или постерный стиль графиков."""
     scale = POSTER_FONT_SCALE if POSTER_MODE else 1.0
     style = {
         "figure.dpi": 120,
@@ -61,13 +61,7 @@ def apply_plot_style():
 
 
 def topomap_picks(info):
-    """
-    Индексы каналов с реальными координатами в монтаже.
-
-    Каналы, которых физически не было в записи (нет позиции в монтаже: NaN или
-    нулевые координаты), в топографию не попадают — иначе интерполяция строится
-    по несуществующим электродам.
-    """
+    """Возвращает индексы каналов с конечными ненулевыми координатами."""
     picks = []
     for idx, ch in enumerate(info["chs"]):
         loc = ch["loc"][:3]
@@ -77,14 +71,7 @@ def topomap_picks(info):
 
 
 def head_radius(info, margin=1.03):
-    """
-    Радиус головы, при котором все электроды попадают внутрь контура.
-
-    Повторяет проекцию MNE (азимутальная равнопромежуточная): 2D-радиус
-    электрода = полярный угол * |loc| / (pi/2). Электроды ниже экватора
-    (Fp1/Fp2, TP9/TP10) при фиксированном радиусе 0.095 уезжают за окружность —
-    отсюда точки "на носу".
-    """
+    """Вычисляет радиус головы по проекции электродов на плоскость топографии."""
     loc = np.array([ch["loc"][:3] for ch in info["chs"]])
     r = np.linalg.norm(loc, axis=1)
     pol = np.arccos(np.clip(loc[:, 2] / r, -1.0, 1.0))
@@ -92,14 +79,7 @@ def head_radius(info, margin=1.03):
 
 
 def clip_to_head(ax, im, cn, sphere):
-    """
-    Обрезает интерполяцию и изолинии окружностью головы.
-
-    Даже с extrapolate="head" MNE растягивает маску до самых дальних электродов
-    (TP9/TP10 и другие ниже экватора проецируются за контур головы), из-за чего
-    цвет вылезает наружу. Здесь на артистов вешается clip-path ровно по той
-    окружности, которой нарисована голова.
-    """
+    """Ограничивает интерполяцию и изолинии окружностью головы."""
     if isinstance(sphere, str):
         return
 
@@ -136,7 +116,7 @@ def save_figure(fig, key, n_subjects, tight=True):
 
 
 def fit_and_annotate(ax, points_x, points_y, label, title_prefix=None):
-    """Аппроксимирующая прямая по точкам отдельных испытуемых + статистика связи."""
+    """Строит линейную регрессию и выводит коэффициенты корреляции."""
     if len(points_x) < 3 or len(np.unique(points_x)) < 2:
         return None
 
@@ -219,7 +199,6 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
         title = f"Direction {d}" if d is not None else "All directions pooled"
         fit_x, fit_y = [], []
 
-        # --- отдельные испытуемые ---
         for rec in subject_results:
             xs, ys = [], []
             for c in CONTRASTS:
@@ -239,7 +218,6 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
                     alpha=SUBJECT_LINE_ALPHA, solid_capstyle="round", zorder=1,
                 )
 
-        # --- среднее по группе ---
         xs, means, stds, counts = [], [], [], []
         for c in CONTRASTS:
             values = [
@@ -263,8 +241,6 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
             capsize=(6 * POSTER_LINE_SCALE if POSTER_MODE else 6),
             capthick=(2.0 * POSTER_LINE_SCALE if POSTER_MODE else 2.0),
         )
-        # Обводка вешается ТОЛЬКО на саму линию: на усах она съедала кресты.
-        # Усы и капсы вместо этого поднимаются над линией по zorder.
         container.lines[0].set_path_effects(
             [pe.Stroke(linewidth=GROUP_HALO_WIDTH, foreground="white"), pe.Normal()]
         )
@@ -273,7 +249,6 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
         for bar in container.lines[2]:
             bar.set_zorder(6)
 
-        # --- аппроксимирующая прямая ---
         fit_drawn = False
         if SHOW_FIT_LINE:
             poster_title = title if (POSTER_MODE and not single) else None
@@ -301,8 +276,6 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
 
-        # В POSTER_MODE подписи осей X и Y убраны целиком (мелкий текст,
-        # суть графика и так ясна из контекста постера рядом с картинкой).
         if not POSTER_MODE and (single or pos >= 2):
             ax.set_xlabel("Contrast (dE)")
         if not POSTER_MODE and (single or pos % 2 == 0):
@@ -314,7 +287,6 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
         fig.subplots_adjust(top=top_margin)
         return fig
 
-    # Легенда собирается вручную: групповая кривая + по строке на испытуемого
     handles = [Line2D(
         [0], [0], color=color, linewidth=GROUP_LINE_WIDTH, marker="o", markersize=7.0,
         markerfacecolor="white", markeredgecolor=color, markeredgewidth=2.0,
@@ -421,7 +393,7 @@ def plot_topographies(topo_entries):
 
 
 def plot_results(subject_results, peak_diagnostics, topo_entries):
-    """Те же восемь групповых полотен, окна пиков и топографии."""
+    """Строит групповые графики, диагностику окон и топографии."""
     if not subject_results:
         raise ValueError("Нет результатов испытуемых для графиков")
     apply_plot_style()

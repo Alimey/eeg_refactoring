@@ -19,10 +19,8 @@ from config import (
 def collect_subject_results():
     subject_results = []
 
-    # Для контрольной картинки автоокон
     peak_diagnostics = []
 
-    # (подпись, паттерн компоненты, info) — для полотна с топографиями
     topo_entries = []
 
     for center, person_idx in SUBJECTS:
@@ -40,7 +38,6 @@ def collect_subject_results():
         comp_idx = comp_1based - 1
         times = all_epochs.times * 1000
 
-        # Проекция всех эпох этого человека в выбранную компоненту
         vchan = np.einsum('c,nct->nt', W_top[comp_idx], all_epochs.get_data())
 
         info_vc = mne.create_info(
@@ -56,8 +53,7 @@ def collect_subject_results():
             verbose=False
         )
 
-        # P100/N-пара и знак определяются ОДИН раз по среднему всех трайлов человека.
-        # Поэтому конкретный contrast/direction не может сам сдвигать себе окно поиска.
+        # Знак и окна пиков определяются по среднему всех эпох человека.
         erp_uV = epochs_vc.average().data[0] * 1e6
         component_sign, p100_template, neg_template = detect_subject_peak_pair(erp_uV, times)
         p100_window, neg_window = make_adaptive_peak_windows(p100_template, neg_template)
@@ -120,8 +116,7 @@ def collect_subject_results():
             "neg_lat": neg_lat_by_cell,
         })
 
-        # Паттерн разворачивается тем же знаком, что и сигнал компоненты, иначе
-        # топографии разных людей несравнимы по полярности
+        # Сигнал и паттерн компоненты имеют одинаковую ориентацию.
         topo_entries.append(
             (f"{folder} (comp {comp_1based})",
              patterns[comp_idx] * component_sign,
@@ -157,12 +152,9 @@ def normalize_amplitudes(subject_results, mode):
 
 def subject_value(rec, field, d, c):
     """
-    Значение испытуемого в ячейке.
+    Возвращает показатель человека для направления и контраста.
 
-    d=None — панель "все направления вместе": берётся среднее по направлениям
-    этого же человека, чтобы каждый по-прежнему давал одну линию и один вклад
-    в среднее (иначе люди с бо́льшим числом заполненных направлений весили бы
-    больше остальных).
+    При d=None усредняет направления внутри человека.
     """
     if d is not None:
         return rec[field].get((d, c), np.nan)

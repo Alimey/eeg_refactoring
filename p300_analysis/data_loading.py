@@ -1,4 +1,4 @@
-"""Предобработка из test_version/xDAWN_group_test_auto_peaks.py без изменения логики."""
+"""Загрузка ЭЭГ, синхронизация событий и создание эпох."""
 
 import json
 import mne
@@ -23,23 +23,9 @@ def fit_clock(eeg_t, pc_t):
 
 def align_events_to_json(events_base, sfreq, stim_timestamps):
     """
-    Выравнивает поток EEG-триггеров с потоком стимулов из JSON.
+    Выравнивает EEG и JSON по межстимульным интервалам, обрезая края потоков.
 
-    Разбираются оба перекоса:
-      * триггеров БОЛЬШЕ — в записи есть лишние импульсы по краям (прогрев,
-        тестовый триггер до старта). Обрезается поток EEG.
-      * триггеров МЕНЬШЕ — регистратор запущен позже старта программы или
-        остановлен до её конца. Обрезается поток JSON.
-
-    Сдвиг ищется по совпадению последовательностей межстимульных интервалов.
-    Работает до применения keep_mask.
-
-    Returns
-    -------
-    events_base : np.ndarray
-        Триггеры, обрезанные до длины использованного куска JSON.
-    json_slice : slice
-        Какой диапазон стимулов JSON соответствует этим триггерам.
+    Возвращает EEG-события и срез списка стимулов JSON.
     """
     n_json = len(stim_timestamps)
     n_eeg = len(events_base)
@@ -85,7 +71,7 @@ def align_events_to_json(events_base, sfreq, stim_timestamps):
 
 
 def _check_align_err(best_err):
-    """Общая проверка качества найденного выравнивания."""
+    """Проверяет медианную ошибку межстимульных интервалов."""
     if best_err > ALIGN_MAX_ISI_ERR_MS:
         raise ValueError(
             "Не удалось выровнять триггеры обрезкой по краям "
@@ -95,7 +81,7 @@ def _check_align_err(best_err):
 
 
 def person_process(center, folder_name):
-    """Обработка данных от 1 человека"""
+    """Создаёт эпохи одного испытуемого с метками direction и dE."""
 
     input_folder = BASE_DATA_DIR / f"center_{center}" / folder_name
     eeg_path = input_folder / FILE_NAMES["EEG"]
@@ -110,13 +96,12 @@ def person_process(center, folder_name):
     with open(timestamps_path, "r", encoding="utf-8") as f:
         timestamps_json = json.load(f)
 
-    # Применяем фильтрацию некорректных событий JSON
     filtered_timestamps_json, keep_mask = filter_bad_json_events(timestamps_json)
 
     all_events = mne.events_from_annotations(raw)
     events_base = all_events[0][all_events[0][:, 2] == 1]
 
-    # Выравнивание триггеров с ПОЛНЫМ списком стимулов JSON (до keep_mask)
+    # Выравнивание выполняется до применения маски удаления.
     all_stim_timestamps = [
         e["timestamp"] for e in timestamps_json
         if e.get("type") in ("Reference", "Test")
@@ -125,9 +110,7 @@ def person_process(center, folder_name):
         events_base, raw.info["sfreq"], all_stim_timestamps
     )
 
-    # JSON-сторона обрезается тем же срезом, что и триггеры: keep_mask задан
-    # относительно ПОЛНОГО массива стимулов, а filtered_timestamps_json — только
-    # относительно сохранённых, поэтому отбор идёт по позициям сохранённых стимулов.
+    # Маска задана для всех стимулов, а filtered_timestamps_json — для сохранённых.
     kept_indices = np.flatnonzero(keep_mask)
     in_range = (kept_indices >= json_slice.start) & (kept_indices < json_slice.stop)
     timestamps = pd.DataFrame(
@@ -135,7 +118,7 @@ def person_process(center, folder_name):
     )
     keep_mask = keep_mask[json_slice]
 
-    # Фильтруем EEG-события той же маской для сохранения соответствия 1:1
+    # EEG и JSON используют одну маску удаления.
     events = events_base[keep_mask]
 
     print(f'events: {len(events)}, timestamps: {len(timestamps)}')

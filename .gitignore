@@ -208,6 +208,6 @@ __marimo__/
 *.sm
 *.fif
 
-# EEG analysis outputs (rules consolidated from p300_analysis/.gitignore)
+# EEG analysis outputs
 /p300_analysis/**/results/
 /p300_analysis/primary_research/redacted.zip
