@@ -1,15 +1,11 @@
-"""BDF/JSON: фильтрация, синхронизация и создание эпох."""
+"""Предобработка из test_version/xDAWN_group_test_auto_peaks.py без изменения логики."""
 
 import json
 import mne
 import numpy as np
 import pandas as pd
 from event_filtering import filter_bad_json_events
-from config import (
-    ALIGN_MAX_ISI_ERR_MS,
-    BASE_DATA_DIR,
-    FILE_NAMES,
-)
+from config import ALIGN_MAX_ISI_ERR_MS, BASE_DATA_DIR, FILE_NAMES
 
 
 def fit_clock(eeg_t, pc_t):
@@ -48,19 +44,7 @@ def align_events_to_json(events_base, sfreq, stim_timestamps):
     n_json = len(stim_timestamps)
     n_eeg = len(events_base)
 
-    if n_eeg < 2 or n_json < 2:
-        raise ValueError("Для синхронизации нужны как минимум два стимула и два триггера")
-    if sfreq <= 0 or not np.isfinite(sfreq):
-        raise ValueError("Некорректная частота дискретизации")
-    if not np.isfinite(stim_timestamps).all() or np.any(np.diff(stim_timestamps) <= 0):
-        raise ValueError("Времена стимулов должны быть конечными и строго возрастающими")
-    if np.any(np.diff(events_base[:, 0]) <= 0):
-        raise ValueError("Триггеры должны идти в строго возрастающем порядке")
     if n_eeg == n_json:
-        isi_errors = np.abs(
-            np.diff(events_base[:, 0] / sfreq * 1000) - np.diff(stim_timestamps)
-        )
-        _check_align_err(isi_errors)
         return events_base, slice(0, n_json)
 
     eeg_ms = events_base[:, 0] / float(sfreq) * 1000.0
@@ -80,8 +64,7 @@ def align_events_to_json(events_base, sfreq, stim_timestamps):
             f"{n_eeg - n_json - best_offset} в конце, "
             f"медианная невязка ISI = {best_err:.2f} мс"
         )
-        isi_errors = np.abs(np.diff(eeg_ms[best_offset:best_offset + n_json]) - d_json)
-        _check_align_err(isi_errors)
+        _check_align_err(best_err)
         return events_base[best_offset:best_offset + n_json], slice(0, n_json)
 
     d_eeg = np.diff(eeg_ms)
@@ -97,37 +80,17 @@ def align_events_to_json(events_base, sfreq, stim_timestamps):
         f"{n_json - n_eeg - best_offset} в конце (запись начата позже / оборвана раньше), "
         f"медианная невязка ISI = {best_err:.2f} мс"
     )
-    isi_errors = np.abs(d_eeg - np.diff(ts[best_offset:best_offset + n_eeg]))
-    _check_align_err(isi_errors)
+    _check_align_err(best_err)
     return events_base, slice(best_offset, best_offset + n_eeg)
 
 
-def _check_align_err(isi_errors):
-    """Порог относится к медиане ISI; единичные отклонения — диагностика."""
-    isi_errors = np.asarray(isi_errors, dtype=float)
-    if isi_errors.size == 0 or not np.isfinite(isi_errors).all():
-        raise ValueError("Нельзя проверить выравнивание: ошибки ISI пусты или неконечны")
-    median_err = float(np.median(isi_errors))
-    p95_err = float(np.percentile(isi_errors, 95))
-    max_err = float(np.max(isi_errors))
-    n_above = int(np.count_nonzero(isi_errors > ALIGN_MAX_ISI_ERR_MS))
-    print(
-        f"[align QC] ошибка ISI: медиана {median_err:.2f} мс, "
-        f"p95 {p95_err:.2f} мс, максимум {max_err:.2f} мс; "
-        f"выше {ALIGN_MAX_ISI_ERR_MS:g} мс: {n_above}/{isi_errors.size}"
-    )
-    if median_err > ALIGN_MAX_ISI_ERR_MS:
+def _check_align_err(best_err):
+    """Общая проверка качества найденного выравнивания."""
+    if best_err > ALIGN_MAX_ISI_ERR_MS:
         raise ValueError(
             "Не удалось выровнять триггеры обрезкой по краям "
-            f"(медианная ошибка ISI {median_err:.1f} мс > "
-            f"{ALIGN_MAX_ISI_ERR_MS:g} мс). Проверьте соответствие EEG/JSON, "
-            "временные метки и возможные пропуски триггеров."
-        )
-    if n_above:
-        print(
-            "[align QC] Есть отдельные превышения порога. Они могут быть связаны "
-            "с джиттером или ошибками триггеров; проверьте также clock residual. "
-            "Выравнивание по краям не исключает пропусков внутри записи."
+            f"(невязка {best_err:.1f} мс). Вероятно, пропуск/лишний триггер "
+            "в середине записи."
         )
 
 
@@ -177,27 +140,36 @@ def person_process(center, folder_name):
 
     print(f'events: {len(events)}, timestamps: {len(timestamps)}')
 
-    if len(events) < 2:
-        raise ValueError("После очистки осталось меньше двух стимулов")
-    eeg_events_time = (events[:, 0] - raw.first_samp) / raw.info["sfreq"] * 1000
-    pc_timestamps = timestamps["timestamp"].to_numpy(dtype=float)
-    predicted_pc_t = fit_clock(eeg_events_time, pc_timestamps)
-    clock_residual = np.abs(pc_timestamps - predicted_pc_t)
-    matched = clock_residual < 50.0
-    print(
-        f"[clock QC] |невязка|: медиана {np.median(clock_residual):.2f} мс, "
-        f"p95 {np.percentile(clock_residual, 95):.2f} мс, "
-        f"максимум {np.max(clock_residual):.2f} мс; "
-        f"с метками условий: {np.count_nonzero(matched)}/{len(events)}"
+    eeg_events_time = raw.times[events[:, 0]] * 1000
+    predicted_pc_t = fit_clock(eeg_events_time, timestamps["timestamp"].values)
+
+    matched_dir = []
+    matched_dE = []
+    max_diff_ms = 50.0
+
+    for t_pred in predicted_pc_t:
+        diffs = np.abs(timestamps["timestamp"].values - t_pred)
+        best_idx = np.argmin(diffs)
+
+        if diffs[best_idx] < max_diff_ms:
+            matched_dir.append(timestamps.iloc[best_idx]["direction"])
+            matched_dE.append(timestamps.iloc[best_idx]["dE"])
+        else:
+            matched_dir.append(None)
+            matched_dE.append(np.nan)
+
+    n_unmatched = sum(d is None for d in matched_dir)
+    if n_unmatched:
+        print(f"ВНИМАНИЕ: {n_unmatched} / {len(matched_dir)} событий не сматчились "
+              f"с JSON в пределах {max_diff_ms} мс")
+
+    df_meta = pd.DataFrame(
+        {
+            "direction": matched_dir,
+            "dE": matched_dE,
+            "eeg_time_ms": eeg_events_time,
+        }
     )
-    if not matched.all():
-        print(f"ВНИМАНИЕ: {np.count_nonzero(~matched)} событий с невязкой >= 50 мс")
-    df_meta = pd.DataFrame({
-        "direction": timestamps["direction"].to_numpy(),
-        "dE": timestamps["dE"].to_numpy(),
-        "eeg_time_ms": eeg_events_time,
-    })
-    df_meta.loc[~matched, ["direction", "dE"]] = [None, np.nan]
 
     all_epochs = mne.Epochs(
         raw,
@@ -207,7 +179,6 @@ def person_process(center, folder_name):
         baseline=(-0.2, 0),
         metadata=df_meta,
         preload=True,
-        picks="eeg",
     )
 
     return all_epochs
