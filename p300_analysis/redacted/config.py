@@ -21,10 +21,11 @@ FIG_NAMES = {
 
 # Испытуемые и выбранные компоненты (нумерация с 1)
 SUBJECTS = [
-    (1, 0),
-    (1, 1),
-    (1, 2),
-    (1, 3)
+    (0, 0),
+    (0, 1),
+    (0, 2),
+    (0, 3),
+    (0, 4)
 ]
 DEFAULT_COMPONENT = 1
 SUBJECT_COMPONENTS = {
@@ -84,7 +85,7 @@ AMP_COLOR = "#6A4C93"
 LAT_COLOR = "#1B998B"
 SUBJECT_CMAP = "tab10"
 SUBJECT_LINE_ALPHA = 0.35
-# Линия и корреляции описательные; p-value не учитывает повторные измерения.
+
 SHOW_FIT_LINE = True
 POSTER_MODE = True
 POSTER_FONT_SCALE = 2.2

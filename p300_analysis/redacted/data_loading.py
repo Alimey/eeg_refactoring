@@ -159,8 +159,6 @@ def person_process(center, folder_name):
     eeg_events_time = (events[:, 0] - raw.first_samp) / raw.info["sfreq"] * 1000
     pc_timestamps = timestamps["timestamp"].to_numpy(dtype=float)
     predicted_pc_t = fit_clock(eeg_events_time, pc_timestamps)
-    # Порядок уже установлен синхронизацией и общей маской: ближайший сосед
-    # мог повторно назначать один JSON-стимул нескольким EEG-событиям.
     matched = np.abs(pc_timestamps - predicted_pc_t) < 50.0
     if not matched.all():
         print(f"ВНИМАНИЕ: {np.count_nonzero(~matched)} событий с невязкой >= 50 мс")
