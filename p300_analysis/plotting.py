@@ -25,6 +25,7 @@ from config import (
     SAVE_FIG,
     SHOW_FIT_LINE,
     SHOW_SUBJECT_LINES,
+    SUBJECTS,
     SUBJECT_CMAP,
     SUBJECT_LINE_ALPHA,
     TOPO_MAX_COLS,
@@ -99,9 +100,11 @@ def clip_to_head(ax, im, cn, sphere):
 
 
 def figure_path(key, n_subjects):
-    """Путь картинки по ключу из FIG_NAMES с подстановкой {n} / {norm}."""
+    """Путь графика в подпапке центра, выбранного в SUBJECTS."""
     fields = {"n": n_subjects, "norm": AMP_NORM}
-    return Path(SAVE_DIR.format(**fields)) / FIG_NAMES[key].format(**fields)
+    centers = {center for center, _ in SUBJECTS}
+    folder = f"{next(iter(centers))}_center" if len(centers) == 1 else "combined_centers"
+    return Path(SAVE_DIR.format(**fields)) / folder / FIG_NAMES[key].format(**fields)
 
 
 def save_figure(fig, key, n_subjects, tight=True):
