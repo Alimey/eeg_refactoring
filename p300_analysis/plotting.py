@@ -139,11 +139,11 @@ def fit_and_annotate(ax, points_x, points_y, label, title_prefix=None):
 
     if POSTER_MODE:
         stat_line = (
-            f"r = {fit.rvalue:+.2f} (p = {fit.pvalue:.3g})\n"
-            f"ρ = {rho:+.2f} (p = {rho_p:.3g})"
+            f"Pearson r = {fit.rvalue:+.2f} (p = {fit.pvalue:.3g})\n"
+            f"Spearman ρ = {rho:+.2f} (p = {rho_p:.3g})"
         )
-        annotation = f"{title_prefix}\n{stat_line}" if title_prefix else stat_line
-        annotation_fontsize = 9 * POSTER_FONT_SCALE * 0.95
+        annotation = stat_line
+        annotation_fontsize = 7 * POSTER_FONT_SCALE
     else:
         annotation = (
             f"y = {fit.slope:+.4g}·dE {fit.intercept:+.4g}\n"
@@ -152,12 +152,14 @@ def fit_and_annotate(ax, points_x, points_y, label, title_prefix=None):
         )
         annotation_fontsize = 8
 
+    if title_prefix:
+        annotation = f"{title_prefix}\n{annotation}"
+
     if POSTER_MODE:
-        text_color = "#222222"
-        bbox_style = dict(boxstyle="round,pad=0.45", facecolor="white",
-                          edgecolor="#333333", linewidth=1.6 * POSTER_LINE_SCALE,
-                          alpha=0.95)
-        font_weight = "bold"
+        text_color = "#444444"
+        bbox_style = dict(boxstyle="round,pad=0.4", facecolor="#FAFAFA",
+                          edgecolor="#DDDDDD", linewidth=0.7, alpha=0.95)
+        font_weight = "normal"
     else:
         text_color = "#444444"
         bbox_style = dict(boxstyle="round,pad=0.35", facecolor="white",
@@ -166,10 +168,10 @@ def fit_and_annotate(ax, points_x, points_y, label, title_prefix=None):
 
     ax.annotate(
         annotation,
-        xy=(0.02, 1.0 if POSTER_MODE else 1.16), xycoords="axes fraction",
-        xytext=(0, 10 * POSTER_FONT_SCALE if POSTER_MODE else 0),
+        xy=(0.02, 1.0), xycoords="axes fraction",
+        xytext=(0, 10 * (POSTER_FONT_SCALE if POSTER_MODE else 1.0)),
         textcoords="offset points",
-        ha="left", va="bottom" if POSTER_MODE else "top",
+        ha="left", va="bottom",
         fontsize=annotation_fontsize, color=text_color, linespacing=1.35,
         fontweight=font_weight,
         bbox=bbox_style,
@@ -197,13 +199,18 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
     single = len(panels) == 1
 
     if single:
-        fig, axes = plt.subplots(1, 1, figsize=(7.5, 5.5), squeeze=False)
+        fig, axes = plt.subplots(
+            1, 1, figsize=(8.5, 7) if POSTER_MODE else (7.5, 5.5),
+            squeeze=False, layout="constrained",
+        )
     else:
-        fig, axes = plt.subplots(2, 2, figsize=(11, 8), sharex=True, sharey=True,
-                                 squeeze=False)
+        fig, axes = plt.subplots(
+            2, 2, figsize=(12, 10) if POSTER_MODE else (11, 8),
+            sharex=True, sharey=True, squeeze=False, layout="constrained",
+        )
     axes_flat = axes.flatten()
 
-    for pos, (ax, d) in enumerate(zip(axes_flat, panels)):
+    for ax, d in zip(axes_flat, panels):
         title = f"Direction {d}" if d is not None else "All directions pooled"
         fit_x, fit_y = [], []
 
@@ -259,9 +266,8 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
 
         fit_drawn = False
         if SHOW_FIT_LINE:
-            poster_title = title if (POSTER_MODE and not single) else None
             fit_result = fit_and_annotate(ax, fit_x, fit_y, f"{suptitle} | {title}",
-                                          title_prefix=poster_title)
+                                          title_prefix=title)
             fit_drawn = fit_result is not None
 
         if not POSTER_MODE:
@@ -272,11 +278,10 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
                 ha="right", va="bottom", fontsize=8, color="#8A8A8A",
             )
 
-        if not POSTER_MODE:
-            ax.set_title(title, loc="left", pad=8, fontsize=11, color="#333333")
-        elif not single and not fit_drawn:
+        if not fit_drawn:
             ax.set_title(title, loc="left", pad=8,
-                         fontsize=11 * POSTER_FONT_SCALE, color="#333333")
+                         fontsize=11 * (POSTER_FONT_SCALE if POSTER_MODE else 1.0),
+                         color="#333333")
         ax.set_xticks(CONTRASTS)
         ax.set_xlim(min(CONTRASTS) - 1.5, max(CONTRASTS) + 1.5)
         ax.grid(True, axis="y", linewidth=0.6, color="#DDDDDD", alpha=0.9)
@@ -284,42 +289,37 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
 
-        if not POSTER_MODE and (single or pos >= 2):
-            ax.set_xlabel("Contrast (dE)")
-        if not POSTER_MODE and (single or pos % 2 == 0):
-            ax.set_ylabel(ylabel)
-
-    if POSTER_MODE:
-        fig.tight_layout()
-        top_margin = 0.76 if single else 0.80
-        fig.subplots_adjust(top=top_margin)
-        return fig
-
     handles = [Line2D(
         [0], [0], color=color, linewidth=GROUP_LINE_WIDTH, marker="o", markersize=7.0,
         markerfacecolor="white", markeredgecolor=color, markeredgewidth=2.0,
-        label=legend_label,
+        label="Mean ± SD" if POSTER_MODE else legend_label,
     )]
     if SHOW_FIT_LINE:
         handles.append(Line2D([0], [0], color="#333333", linewidth=1.2,
                               linestyle="--", label="Linear fit"))
     if SHOW_SUBJECT_LINES:
-        handles += [
-            Line2D([0], [0], color=subject_colors[rec["label"]],
-                   linewidth=SUBJECT_LINE_WIDTH + 0.8, alpha=SUBJECT_LINE_ALPHA + 0.25,
-                   label=rec["label"])
-            for rec in subject_results
-        ]
+        handles.append(Line2D(
+            [0], [0], color="#777777", linewidth=SUBJECT_LINE_WIDTH,
+            alpha=SUBJECT_LINE_ALPHA, label="Thin lines: individual subjects",
+        ))
 
-    n_col = min(len(handles), 5)
-    n_legend_rows = int(np.ceil(len(handles) / n_col))
-    fig.legend(
-        handles=handles, loc="lower center", ncol=n_col,
-        frameon=False, bbox_to_anchor=(0.5, 0.0),
+    font_scale = POSTER_FONT_SCALE if POSTER_MODE else 1.0
+    legend = fig.legend(
+        handles=handles, loc="lower center", bbox_to_anchor=(0.5, 0.01),
+        ncol=min(len(handles), 2 if single else 3), frameon=False,
+        fontsize=7 * font_scale if POSTER_MODE else 9,
     )
-
-    fig.suptitle(suptitle, fontsize=13, fontweight="bold", color="#222222")
-    fig.tight_layout(rect=(0, 0.02 + 0.045 * n_legend_rows, 1, 1))
+    x_label = fig.supxlabel("Contrast (dE)", y=0.1,
+                           fontsize=9 * font_scale, color="#444444")
+    fig.supylabel(ylabel, fontsize=9 * font_scale, color="#444444")
+    fig.suptitle(suptitle, fontsize=9 * font_scale if POSTER_MODE else 13,
+                 fontweight="bold", color="#333333")
+    renderer = fig.canvas.get_renderer()
+    legend_top = legend.get_window_extent(renderer).y1 / fig.bbox.height
+    label_height = x_label.get_window_extent(renderer).height / fig.bbox.height
+    x_label.set_y(legend_top + 0.015)
+    bottom_margin = legend_top + label_height + 0.05
+    fig.get_layout_engine().set(rect=(0, bottom_margin, 1, 1 - bottom_margin))
     return fig
 
 
@@ -406,21 +406,18 @@ def plot_results(subject_results, peak_diagnostics, topo_entries):
         raise ValueError("Нет результатов испытуемых для графиков")
     apply_plot_style()
     n_subjects = len(subject_results)
-    amp_label = "P100 Peak Amplitude (µV)" if AMP_NORM is None else \
-                f"P100 Peak Amplitude (normalized, {AMP_NORM} P100 mean)"
-    neg_label = "Post-P100 negative Peak Amplitude (µV)" if AMP_NORM is None else \
-                f"Post-P100 negative Peak Amplitude (normalized, {AMP_NORM} |NEG| mean)"
+    amp_label = "Amplitude (µV)" if AMP_NORM is None else "Normalized amplitude"
     measures = [
         ("amp", "amplitude", amp_label, "P100 Amplitude", AMP_COLOR),
-        ("lat", "latency", "P100 Peak Latency (ms)", "P100 Latency", LAT_COLOR),
-        ("neg_amp", "neg_amplitude", neg_label, "post-P100 negative Amplitude", AMP_COLOR),
-        ("neg_lat", "neg_latency", "Post-P100 negative Peak Latency (ms)", "post-P100 negative Latency", LAT_COLOR),
+        ("lat", "latency", "Latency (ms)", "P100 Latency", LAT_COLOR),
+        ("neg_amp", "neg_amplitude", amp_label, "post-P100 negative Amplitude", AMP_COLOR),
+        ("neg_lat", "neg_latency", "Latency (ms)", "post-P100 negative Latency", LAT_COLOR),
     ]
     for field, key, ylabel, title, color in measures:
         for panels, suffix in ((None, ""), ([None], "_pooled")):
             fig = plot_group_measure(
                 subject_results, field, ylabel,
-                f"Group {title} vs Contrast — {n_subjects} subjects",
+                f"{title} — {n_subjects} subjects",
                 color, "Mean across subjects (±SD)", panels=panels,
             )
             save_figure(fig, key + suffix, n_subjects, tight=not POSTER_MODE)
