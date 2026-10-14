@@ -135,7 +135,10 @@ def fit_and_annotate(ax, points_x, points_y, label, title_prefix=None):
     )
 
     if POSTER_MODE:
-        stat_line = f"r = {fit.rvalue:+.2f} (p = {fit.pvalue:.3g})"
+        stat_line = (
+            f"r = {fit.rvalue:+.2f} (p = {fit.pvalue:.3g})\n"
+            f"ρ = {rho:+.2f} (p = {rho_p:.3g})"
+        )
         annotation = f"{title_prefix}\n{stat_line}" if title_prefix else stat_line
         annotation_fontsize = 9 * POSTER_FONT_SCALE * 0.95
     else:
@@ -158,10 +161,12 @@ def fit_and_annotate(ax, points_x, points_y, label, title_prefix=None):
                           edgecolor="#DDDDDD", alpha=0.85)
         font_weight = "normal"
 
-    ax.text(
-        0.02, 1.16,
+    ax.annotate(
         annotation,
-        transform=ax.transAxes, ha="left", va="top",
+        xy=(0.02, 1.0 if POSTER_MODE else 1.16), xycoords="axes fraction",
+        xytext=(0, 10 * POSTER_FONT_SCALE if POSTER_MODE else 0),
+        textcoords="offset points",
+        ha="left", va="bottom" if POSTER_MODE else "top",
         fontsize=annotation_fontsize, color=text_color, linespacing=1.35,
         fontweight=font_weight,
         bbox=bbox_style,
@@ -283,7 +288,7 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
 
     if POSTER_MODE:
         fig.tight_layout()
-        top_margin = 0.82 if single else 0.80
+        top_margin = 0.76 if single else 0.80
         fig.subplots_adjust(top=top_margin)
         return fig
 
