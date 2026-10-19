@@ -323,7 +323,7 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
     return fig
 
 
-def plot_peak_diagnostics(peak_diagnostics):
+def plot_peak_diagnostics(peak_diagnostics, annotate_peaks=False):
     n_diag = len(peak_diagnostics)
     n_diag_cols = min(TOPO_MAX_COLS, n_diag)
     n_diag_rows = int(np.ceil(n_diag / n_diag_cols))
@@ -343,6 +343,20 @@ def plot_peak_diagnostics(peak_diagnostics):
         n_i = int(np.argmin(np.abs(t - rec["neg_template"])))
         ax.plot(t[p_i], y[p_i], "o", markersize=6, color=AMP_COLOR)
         ax.plot(t[n_i], y[n_i], "o", markersize=6, color=LAT_COLOR)
+        if annotate_peaks:
+            for idx, text, position, color, ha, va in (
+                (p_i, "P100", (0.05, 0.94), AMP_COLOR, "left", "top"),
+                (n_i, "Negative peak", (0.95, 0.30), LAT_COLOR, "right", "bottom"),
+            ):
+                ax.annotate(
+                    text, xy=(t[idx], y[idx]), xycoords="data",
+                    xytext=position, textcoords="axes fraction",
+                    ha=ha, va=va, fontsize=9, color=color,
+                    bbox=dict(boxstyle="round,pad=0.2", facecolor="white",
+                              edgecolor="none", alpha=0.9),
+                    arrowprops=dict(arrowstyle="->", color=color,
+                                    linewidth=1.0, shrinkB=5),
+                )
         ax.axhline(0, linewidth=0.7, color="#AAAAAA")
         ax.set_xlim(P100_TEMPLATE_WINDOW[0] - 15, NEG_TEMPLATE_END + 15)
         ax.set_title(
@@ -422,5 +436,7 @@ def plot_results(subject_results, peak_diagnostics, topo_entries):
             )
             save_figure(fig, key + suffix, n_subjects, tight=not POSTER_MODE)
     save_figure(plot_peak_diagnostics(peak_diagnostics), "peak_diagnostics", n_subjects)
+    save_figure(plot_peak_diagnostics(peak_diagnostics, annotate_peaks=True),
+                "peak_diagnostics_annotated", n_subjects)
     save_figure(plot_topographies(topo_entries), "topomaps", n_subjects)
     plt.show()

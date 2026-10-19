@@ -16,6 +16,7 @@ FIG_NAMES = {
     "neg_amplitude_pooled": "post_p100_negative_amplitude_pooled.png",
     "neg_latency_pooled": "post_p100_negative_latency_pooled.png",
     "peak_diagnostics": "peak_search_windows.png",
+    "peak_diagnostics_annotated": "peak_search_windows_annotated.png",
     "topomaps": "xdawn_topomaps.png",
 }
 
