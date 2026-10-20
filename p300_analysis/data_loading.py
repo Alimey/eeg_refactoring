@@ -80,8 +80,8 @@ def _check_align_err(best_err):
         )
 
 
-def person_process(center, folder_name):
-    """Создаёт эпохи одного испытуемого с метками direction и dE."""
+def person_process(center, folder_name, include_event_details=False):
+    """Создаёт эпохи; опционально добавляет индекс и тип сопоставленного события JSON."""
 
     input_folder = BASE_DATA_DIR / f"center_{center}" / folder_name
     eeg_path = input_folder / FILE_NAMES["EEG"]
@@ -128,6 +128,7 @@ def person_process(center, folder_name):
 
     matched_dir = []
     matched_dE = []
+    matched_json_rows = []
     max_diff_ms = 50.0
 
     for t_pred in predicted_pc_t:
@@ -137,9 +138,11 @@ def person_process(center, folder_name):
         if diffs[best_idx] < max_diff_ms:
             matched_dir.append(timestamps.iloc[best_idx]["direction"])
             matched_dE.append(timestamps.iloc[best_idx]["dE"])
+            matched_json_rows.append(int(best_idx))
         else:
             matched_dir.append(None)
             matched_dE.append(np.nan)
+            matched_json_rows.append(None)
 
     n_unmatched = sum(d is None for d in matched_dir)
     if n_unmatched:
@@ -153,6 +156,20 @@ def person_process(center, folder_name):
             "eeg_time_ms": eeg_events_time,
         }
     )
+    if include_event_details:
+        json_stimulus_indices = np.array([
+            i for i, event in enumerate(timestamps_json)
+            if event.get("type") in ("Reference", "Test")
+        ])
+        original_indices = json_stimulus_indices[kept_indices[in_range]]
+        df_meta["json_index"] = [
+            int(original_indices[i]) if i is not None else -1
+            for i in matched_json_rows
+        ]
+        df_meta["stimulus_type"] = [
+            timestamps.iloc[i]["type"] if i is not None else "unmatched"
+            for i in matched_json_rows
+        ]
 
     all_epochs = mne.Epochs(
         raw,

@@ -5,7 +5,7 @@
 
 ## Запуск
 
-Зависимости: NumPy, SciPy, pandas, MNE, matplotlib.
+Зависимости: NumPy, SciPy, pandas, MNE, matplotlib, scikit-learn (для xDAWN).
 
 ```bash
 cd p300_analysis
@@ -66,7 +66,7 @@ X и Y по одному набору людей.
 | `plotting.py` | Групповые графики, диагностика пиков и топографии |
 | `primary_research/` | Первоначальные версии анализа и эксперименты |
 | `de_recalculation/` | Пересчёт CIE XYZ → CAM16-UCS → Huang 2015, таблицы и референс |
-| `snr_analysis/` | Предложение исследования SNR при сокращении числа эпох |
+| `snr_analysis/` | SNR от числа эпох, устойчивость VEP и независимая проверка xDAWN |
 
 Графики сохраняются в подпапки `results/` по центрам из `SUBJECTS`:
 `0_center` для центра 0, `1_center` для центра 1.
