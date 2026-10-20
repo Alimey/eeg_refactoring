@@ -1,0 +1,98 @@
+{
+  "parameters": {
+    "model": "CAM16-UCS",
+    "observer": "CIE 1964 10 Degree Standard Observer",
+    "illuminant": "D50",
+    "surround": "Average",
+    "L_A_cd_m2": 20.0,
+    "Y_b_relative_to_white_100": 20.0,
+    "white_Y_cd_m2": 100.0,
+    "white_XYZ": [
+      96.72062750333778,
+      100.0,
+      81.42801513128617
+    ],
+    "discount_illuminant": false,
+    "domain_range_scale": "reference",
+    "power_correction": {
+      "name": "Huang et al. (2015)",
+      "coefficients": "CAM16-UCS",
+      "a": 1.41,
+      "b": 0.63,
+      "formula": "dE_corrected = a * dE_CAM16_UCS ** b"
+    }
+  },
+  "versions": {
+    "colour-science": "0.4.7",
+    "numpy": "2.3.5"
+  },
+  "input_source": "CIE XYZ columns from P300_measured_contrasts.csv",
+  "source_files": [
+    {
+      "path": "center_0/2026_07_24/P300_measured_contrasts.csv",
+      "sha256": "3b84d4f3b80fb4a3e0d94abfe28b0e3179f5f7a429a8ed5c9a261cb939f93866",
+      "rows": 20
+    },
+    {
+      "path": "center_0/2026_07_31_1/P300_measured_contrasts.csv",
+      "sha256": "bc1142de344ad6a5071f8eca27760cc1a0dd279906cb5373b3d88f4c7b48493c",
+      "rows": 20
+    },
+    {
+      "path": "center_0/2026_07_31_2/P300_measured_contrasts.csv",
+      "sha256": "bc1142de344ad6a5071f8eca27760cc1a0dd279906cb5373b3d88f4c7b48493c",
+      "rows": 20
+    },
+    {
+      "path": "center_0/2026_08_06_1/P300_measured_contrasts.csv",
+      "sha256": "bc1142de344ad6a5071f8eca27760cc1a0dd279906cb5373b3d88f4c7b48493c",
+      "rows": 20
+    },
+    {
+      "path": "center_0/2026_08_06_2/P300_measured_contrasts.csv",
+      "sha256": "bc1142de344ad6a5071f8eca27760cc1a0dd279906cb5373b3d88f4c7b48493c",
+      "rows": 20
+    },
+    {
+      "path": "center_1/2026_08_03/P300_measured_contrasts.csv",
+      "sha256": "f51000294c1590cb41336226ac602906a42f6e17ca241928d61d249c7f19c4b5",
+      "rows": 20
+    },
+    {
+      "path": "center_1/2026_08_08/P300_measured_contrasts.csv",
+      "sha256": "f51000294c1590cb41336226ac602906a42f6e17ca241928d61d249c7f19c4b5",
+      "rows": 20
+    },
+    {
+      "path": "center_1/2026_08_10/P300_measured_contrasts.csv",
+      "sha256": "f51000294c1590cb41336226ac602906a42f6e17ca241928d61d249c7f19c4b5",
+      "rows": 20
+    },
+    {
+      "path": "center_1/2026_08_11/P300_measured_contrasts.csv",
+      "sha256": "da8ffd0c6736f133ee879eb480bab6fe715a659212f75785db3b31f3a672634a",
+      "rows": 20
+    }
+  ],
+  "recordings": 9,
+  "rows": 180,
+  "reference": {
+    "archive": "python_dE_Huang2015.zip",
+    "archive_sha256": "5fa76f37509b5c6b50d3f6baaf5be2310d991969edef46b38e045fd7599e5940",
+    "files": {
+      "check_gamut_Huang2015.py": "1a26b44c74a3895a61e8bb24e123b604035b796973f00d522d6a5acc4e700947",
+      "col_Huang2015.py": "fb48079aa2510a55208d1cc069ee0166a84ac86e69a3be2355c50af6363c81ed"
+    }
+  },
+  "implementation_sha256": {
+    "cam16.py": "81d5e1b7dd2f70bb4110695b6f701d2235a527452a46c5d48e5247e4d66f6449",
+    "recalculate.py": "0b034f843a606a27954530df9e1896a23f374df7d594d2fb13b5264aa0785a9d"
+  },
+  "notes": [
+    "Original CSV/JSON and the EEG analysis are not modified.",
+    "Existing nominal labels are retained as dE_nominal.",
+    "Huang correction is applied forward to distances of existing colours.",
+    "CAM02 and Y_b=100 columns are diagnostic comparisons only.",
+    "In colour-science 0.4.7 delta_E_CAM16UCS aliases delta_E_CAM02UCS; the colour model is selected by the explicit XYZ_to_CAM16 conversion."
+  ]
+}
