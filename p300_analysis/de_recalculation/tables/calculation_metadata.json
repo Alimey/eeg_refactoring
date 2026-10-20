@@ -89,10 +89,10 @@
   },
   "implementation_sha256": {
     "cam16.py": "33fa3ed889bc761a9d82cfeec25263e642e35079b25084eb7dec8d9f0f20a23f",
-    "recalculate.py": "f3ce8c339925c24d4bc2544d3953f19da71fd06c4e9687af6bbea11194d8eea5"
+    "recalculate.py": "02c019c634827b290f22c5c34012adde2673175dbefe544616bc66c083bee756"
   },
   "notes": [
-    "Original CSV/JSON and the EEG analysis are not modified.",
+    "Recalculation does not overwrite original CSV/JSON or EEG epochs.",
     "Existing nominal labels are retained as dE_nominal.",
     "Huang correction is applied forward to distances of existing colours.",
     "CAM02 and Y_b=100 columns are diagnostic comparisons only.",

@@ -77,8 +77,18 @@ FILE_NAMES = {
     'EEG': 'rec.bdf',
     'timestamps': 'timestamps.json'
 }
+# Исходные метки условий в JSON; используются для выбора эпох.
 CONTRASTS = [3, 6, 9, 12, 15]
 DIRECTIONS = ["+a", "-a", "+b", "-b"]
+CONTRAST_TABLE = (
+    Path(__file__).resolve().parent / "de_recalculation" / "tables"
+    / "contrasts_cam16_huang2015.csv"
+)
+CONTRAST_COLUMN = "dE_CAM16_UCS_Huang2015"
+CONTRAST_LABEL = {
+    "dE_CAM16_UCS_Huang2015": "Colour difference ΔE\n(CAM16-UCS, Huang 2015)",
+    "dE_CAM16_UCS": "Colour difference ΔE (CAM16-UCS)",
+}[CONTRAST_COLUMN]
 
 # Оформление групповых графиков
 AMP_COLOR = "#6A4C93"

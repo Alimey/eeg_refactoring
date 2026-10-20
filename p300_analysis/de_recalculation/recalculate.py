@@ -154,7 +154,7 @@ def recalculate(data_dir=DATA_DIR, output_dir=OUTPUT_DIR):
             name: sha256(HERE / name) for name in ("cam16.py", "recalculate.py")
         },
         "notes": [
-            "Original CSV/JSON and the EEG analysis are not modified.",
+            "Recalculation does not overwrite original CSV/JSON or EEG epochs.",
             "Existing nominal labels are retained as dE_nominal.",
             "Huang correction is applied forward to distances of existing colours.",
             "CAM02 and Y_b=100 columns are diagnostic comparisons only.",

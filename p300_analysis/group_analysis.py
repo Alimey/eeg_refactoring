@@ -3,6 +3,7 @@
 import mne
 import numpy as np
 from data_loading import person_process
+from contrasts import load_subject_contrasts
 from xdawn import fit_xdawn
 from peaks import detect_subject_peak_pair, make_adaptive_peak_windows, extract_local_peak
 from config import (
@@ -27,6 +28,7 @@ def collect_subject_results():
         key = (center, person_idx)
         folder = DATA_FOLDERS_DICT[center][person_idx]
         comp_1based = SUBJECT_COMPONENTS.get(key, DEFAULT_COMPONENT)
+        contrast_by_cell = load_subject_contrasts(center, folder)
 
         print(f"\n=== center {center} / {folder}: компонента {comp_1based} ===")
 
@@ -110,6 +112,8 @@ def collect_subject_results():
 
         subject_results.append({
             "label": folder,
+            "center": center,
+            "contrast": contrast_by_cell,
             "amp": amp_by_cell,
             "lat": lat_by_cell,
             "neg_amp": neg_amp_by_cell,
@@ -161,6 +165,17 @@ def subject_value(rec, field, d, c):
 
     values = [
         rec[field][(dd, c)] for dd in DIRECTIONS
+        if not np.isnan(rec[field].get((dd, c), np.nan))
+    ]
+    return float(np.mean(values)) if values else np.nan
+
+
+def subject_contrast(rec, field, d, c):
+    """dE для тех же условий, из которых получен показатель человека."""
+    if d is not None:
+        return rec["contrast"][(d, c)]
+    values = [
+        rec["contrast"][(dd, c)] for dd in DIRECTIONS
         if not np.isnan(rec[field].get((dd, c), np.nan))
     ]
     return float(np.mean(values)) if values else np.nan

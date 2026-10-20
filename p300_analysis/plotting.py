@@ -5,13 +5,15 @@ import mne
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from matplotlib.ticker import FormatStrFormatter
 import matplotlib.patheffects as pe
 from scipy import stats
-from group_analysis import subject_value
+from group_analysis import subject_contrast, subject_value
 from config import (
     AMP_COLOR,
     AMP_NORM,
     CONTRASTS,
+    CONTRAST_LABEL,
     DIRECTIONS,
     FIG_NAMES,
     LAT_COLOR,
@@ -130,7 +132,8 @@ def fit_and_annotate(ax, points_x, points_y, label, title_prefix=None):
     fit = stats.linregress(x, y)
     rho, rho_p = stats.spearmanr(x, y)
 
-    x_line = np.array([min(CONTRASTS) - 1.0, max(CONTRASTS) + 1.0])
+    padding = 0.05 * np.ptp(x)
+    x_line = np.array([np.min(x) - padding, np.max(x) + padding])
     ax.plot(
         x_line, fit.slope * x_line + fit.intercept,
         linewidth=(1.2 * POSTER_LINE_SCALE if POSTER_MODE else 1.2),
@@ -197,6 +200,13 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
     SUBJECT_LINE_WIDTH = 1.0 * line_scale
     panels = DIRECTIONS if panels is None else panels
     single = len(panels) == 1
+    contrast_values = [
+        value for rec in subject_results
+        for (direction, nominal), value in rec["contrast"].items()
+        if nominal in CONTRASTS and (None in panels or direction in panels)
+    ]
+    x_min, x_max = min(contrast_values), max(contrast_values)
+    x_padding = max(0.08 * (x_max - x_min), 0.1)
 
     if single:
         fig, axes = plt.subplots(
@@ -206,11 +216,11 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
     else:
         fig, axes = plt.subplots(
             2, 2, figsize=(12, 10) if POSTER_MODE else (11, 8),
-            sharex=True, sharey=True, squeeze=False, layout="constrained",
+            sharey=True, squeeze=False, layout="constrained",
         )
     axes_flat = axes.flatten()
 
-    for ax, d in zip(axes_flat, panels):
+    for pos, (ax, d) in enumerate(zip(axes_flat, panels)):
         title = f"Direction {d}" if d is not None else "All directions pooled"
         fit_x, fit_y = [], []
 
@@ -220,7 +230,7 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
                 value = subject_value(rec, field, d, c)
                 if np.isnan(value):
                     continue
-                xs.append(c)
+                xs.append(subject_contrast(rec, field, d, c))
                 ys.append(value)
 
             fit_x += xs
@@ -235,13 +245,15 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
 
         xs, means, stds, counts = [], [], [], []
         for c in CONTRASTS:
-            values = [
-                v for v in (subject_value(rec, field, d, c) for rec in subject_results)
-                if not np.isnan(v)
+            pairs = [
+                (subject_contrast(rec, field, d, c), value)
+                for rec in subject_results
+                if not np.isnan(value := subject_value(rec, field, d, c))
             ]
-            if not values:
+            if not pairs:
                 continue
-            xs.append(c)
+            contrasts, values = zip(*pairs)
+            xs.append(float(np.mean(contrasts)))
             means.append(float(np.mean(values)))
             stds.append(float(np.std(values, ddof=1)) if len(values) > 1 else 0.0)
             counts.append(len(values))
@@ -282,8 +294,11 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
             ax.set_title(title, loc="left", pad=8,
                          fontsize=11 * (POSTER_FONT_SCALE if POSTER_MODE else 1.0),
                          color="#333333")
-        ax.set_xticks(CONTRASTS)
-        ax.set_xlim(min(CONTRASTS) - 1.5, max(CONTRASTS) + 1.5)
+        if xs:
+            ax.set_xticks(xs)
+        ax.xaxis.set_major_formatter(FormatStrFormatter("%.3f"))
+        ax.tick_params(axis="x", labelbottom=single or pos >= 2)
+        ax.set_xlim(x_min - x_padding, x_max + x_padding)
         ax.grid(True, axis="y", linewidth=0.6, color="#DDDDDD", alpha=0.9)
         ax.set_axisbelow(True)
         ax.spines["top"].set_visible(False)
@@ -309,7 +324,7 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
         ncol=min(len(handles), 2 if single else 3), frameon=False,
         fontsize=7 * font_scale if POSTER_MODE else 9,
     )
-    x_label = fig.supxlabel("Contrast (dE)", y=0.1,
+    x_label = fig.supxlabel(CONTRAST_LABEL, y=0.1,
                            fontsize=9 * font_scale, color="#444444")
     fig.supylabel(ylabel, fontsize=9 * font_scale, color="#444444")
     fig.suptitle(suptitle, fontsize=9 * font_scale if POSTER_MODE else 13,
