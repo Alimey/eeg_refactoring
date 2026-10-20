@@ -2,6 +2,7 @@
 
 import contextlib
 import csv
+import hashlib
 import io
 import json
 import os
@@ -80,8 +81,42 @@ class ContrastTests(unittest.TestCase):
             metadata = json.loads(metadata_path.read_text())
             metadata["source_files"][0]["sha256"] = "0" * 64
             metadata_path.write_text(json.dumps(metadata))
-            with self.assertRaisesRegex(ValueError, "координаты изменились"):
+            with self.assertRaisesRegex(ValueError, "таблица цветов изменилась"):
                 load_subject_contrasts(0, "2026_07_24", table_path=path)
+
+    def test_source_hash_accepts_lf_and_crlf_but_rejects_changed_coordinates(self):
+        from config import BASE_DATA_DIR
+
+        with tempfile.TemporaryDirectory() as directory:
+            table = self.copy_table(directory)
+            metadata_path = table.with_name("calculation_metadata.json")
+            metadata = json.loads(metadata_path.read_text())
+            data_dir = Path(directory) / "data"
+            for source in metadata["source_files"]:
+                relative = Path(source["path"])
+                destination = data_dir / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                lf = (BASE_DATA_DIR / relative).read_bytes().replace(b"\r\n", b"\n")
+                crlf = lf.replace(b"\n", b"\r\n")
+                center = int(relative.parts[0].removeprefix("center_"))
+                recording = relative.parts[1]
+                expected = load_subject_contrasts(center, recording)
+                for recorded_bytes in (lf, crlf):
+                    source["sha256"] = hashlib.sha256(recorded_bytes).hexdigest()
+                    metadata_path.write_text(json.dumps(metadata))
+                    for local_bytes in (lf, crlf):
+                        destination.write_bytes(local_bytes)
+                        actual = load_subject_contrasts(
+                            center, recording, table_path=table, data_dir=data_dir
+                        )
+                        self.assertEqual(actual, expected)
+                        rows = list(csv.DictReader(io.StringIO(local_bytes.decode())))
+                        rows[0]["test_X"] = str(float(rows[0]["test_X"]) + 0.1)
+                        self.write_rows(destination, rows)
+                        with self.assertRaisesRegex(ValueError, "таблица цветов изменилась"):
+                            load_subject_contrasts(
+                                center, recording, table_path=table, data_dir=data_dir
+                            )
 
     def test_pooled_contrast_uses_same_directions_as_measure(self):
         record = {

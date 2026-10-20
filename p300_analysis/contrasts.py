@@ -66,9 +66,15 @@ def load_subject_contrasts(center, recording, table_path=CONTRAST_TABLE,
     source_path = Path(data_dir) / source
     if not source_path.is_file():
         raise FileNotFoundError(f"Нет исходной таблицы цветов: {source_path}")
-    actual_hash = hashlib.sha256(source_path.read_bytes()).hexdigest()
-    if expected_hashes.get(source) != actual_hash:
+    # Git на Windows может заменить LF на CRLF без изменения данных CSV.
+    source_bytes = source_path.read_bytes()
+    lf_bytes = source_bytes.replace(b"\r\n", b"\n")
+    equivalent_hashes = {
+        hashlib.sha256(content).hexdigest()
+        for content in (source_bytes, lf_bytes, lf_bytes.replace(b"\n", b"\r\n"))
+    }
+    if expected_hashes.get(source) not in equivalent_hashes:
         raise ValueError(
-            f"Исходные координаты изменились: {source}. Выполните {command}"
+            f"Исходная таблица цветов изменилась: {source}. Выполните {command}"
         )
     return values
