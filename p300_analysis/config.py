@@ -85,10 +85,7 @@ CONTRAST_TABLE = (
     / "contrasts_cam16_huang2015.csv"
 )
 CONTRAST_COLUMN = "dE_CAM16_UCS_Huang2015"
-CONTRAST_LABEL = {
-    "dE_CAM16_UCS_Huang2015": "Colour difference ΔE\n(CAM16-UCS, Huang 2015)",
-    "dE_CAM16_UCS": "Colour difference ΔE (CAM16-UCS)",
-}[CONTRAST_COLUMN]
+CONTRAST_LABEL = "Colour difference ΔE"
 
 # Оформление групповых графиков
 AMP_COLOR = "#6A4C93"

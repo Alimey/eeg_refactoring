@@ -296,7 +296,7 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
                          color="#333333")
         if xs:
             ax.set_xticks(xs)
-        ax.xaxis.set_major_formatter(FormatStrFormatter("%.3f"))
+        ax.xaxis.set_major_formatter(FormatStrFormatter("%.1f"))
         ax.tick_params(axis="x", labelbottom=single or pos >= 2)
         ax.set_xlim(x_min - x_padding, x_max + x_padding)
         ax.grid(True, axis="y", linewidth=0.6, color="#DDDDDD", alpha=0.9)

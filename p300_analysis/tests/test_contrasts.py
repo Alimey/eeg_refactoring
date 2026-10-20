@@ -197,13 +197,15 @@ class ContrastTests(unittest.TestCase):
                         np.testing.assert_equal(mean_line.get_xdata(), expected_group_x)
                         np.testing.assert_equal(mean_line.get_ydata(), expected_group_y)
                         np.testing.assert_equal(ax.get_xticks(), expected_group_x)
+                        for tick, value in zip(ax.get_xticklabels(), expected_group_x):
+                            self.assertEqual(tick.get_text(), f"{value:.1f}")
                         self.assertLess(ax.get_xlim()[1], 10)
                         fit_line = next(line for line in ax.lines if line.get_linestyle() == "--")
                         np.testing.assert_allclose(
                             fit_line.get_ydata(),
                             fit.slope * fit_line.get_xdata() + fit.intercept,
                         )
-                    self.assertIn("CAM16-UCS, Huang 2015", fig._supxlabel.get_text())
+                    self.assertEqual(fig._supxlabel.get_text(), "Colour difference ΔE")
                     renderer = fig.canvas.get_renderer()
                     outside = [
                         fig._supxlabel, fig._supylabel, fig._suptitle, fig.legends[0],
