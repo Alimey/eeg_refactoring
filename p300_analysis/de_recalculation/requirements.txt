@@ -1,3 +1,4 @@
-colour-science==0.4.7
-numpy>=2.0,<3
+colour-science==0.4.6; python_version < "3.11"
+colour-science==0.4.7; python_version >= "3.11"
+numpy>=1.24,<3
 matplotlib>=3.9
