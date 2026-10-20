@@ -79,20 +79,23 @@
   "reference": {
     "archive": "python_dE_Huang2015.zip",
     "archive_sha256": "5fa76f37509b5c6b50d3f6baaf5be2310d991969edef46b38e045fd7599e5940",
+    "conversion_function": "reference.check_gamut_Huang2015.xyz_to_ucs",
+    "correction_function": "reference.check_gamut_Huang2015.raw_to_corrected",
+    "viewing_conditions": "reference.check_gamut_Huang2015.CONDITIONS['VC_PROGRAM']",
     "files": {
       "check_gamut_Huang2015.py": "1a26b44c74a3895a61e8bb24e123b604035b796973f00d522d6a5acc4e700947",
       "col_Huang2015.py": "fb48079aa2510a55208d1cc069ee0166a84ac86e69a3be2355c50af6363c81ed"
     }
   },
   "implementation_sha256": {
-    "cam16.py": "81d5e1b7dd2f70bb4110695b6f701d2235a527452a46c5d48e5247e4d66f6449",
-    "recalculate.py": "0b034f843a606a27954530df9e1896a23f374df7d594d2fb13b5264aa0785a9d"
+    "cam16.py": "33fa3ed889bc761a9d82cfeec25263e642e35079b25084eb7dec8d9f0f20a23f",
+    "recalculate.py": "f3ce8c339925c24d4bc2544d3953f19da71fd06c4e9687af6bbea11194d8eea5"
   },
   "notes": [
     "Original CSV/JSON and the EEG analysis are not modified.",
     "Existing nominal labels are retained as dE_nominal.",
     "Huang correction is applied forward to distances of existing colours.",
     "CAM02 and Y_b=100 columns are diagnostic comparisons only.",
-    "In colour-science 0.4.7 delta_E_CAM16UCS aliases delta_E_CAM02UCS; the colour model is selected by the explicit XYZ_to_CAM16 conversion."
+    "CAM16 conversion and Huang correction call the supplied reference functions directly, using its VC_PROGRAM (L_A=20, Y_b=20)."
   ]
 }

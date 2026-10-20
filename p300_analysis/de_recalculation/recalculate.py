@@ -142,6 +142,9 @@ def recalculate(data_dir=DATA_DIR, output_dir=OUTPUT_DIR):
         "reference": {
             "archive": "python_dE_Huang2015.zip",
             "archive_sha256": ARCHIVE_SHA256,
+            "conversion_function": "reference.check_gamut_Huang2015.xyz_to_ucs",
+            "correction_function": "reference.check_gamut_Huang2015.raw_to_corrected",
+            "viewing_conditions": "reference.check_gamut_Huang2015.CONDITIONS['VC_PROGRAM']",
             "files": {
                 path.name: sha256(path)
                 for path in sorted((HERE / "reference").glob("*.py"))
@@ -155,8 +158,8 @@ def recalculate(data_dir=DATA_DIR, output_dir=OUTPUT_DIR):
             "Existing nominal labels are retained as dE_nominal.",
             "Huang correction is applied forward to distances of existing colours.",
             "CAM02 and Y_b=100 columns are diagnostic comparisons only.",
-            "In colour-science 0.4.7 delta_E_CAM16UCS aliases delta_E_CAM02UCS; "
-            "the colour model is selected by the explicit XYZ_to_CAM16 conversion.",
+            "CAM16 conversion and Huang correction call the supplied reference "
+            "functions directly, using its VC_PROGRAM (L_A=20, Y_b=20).",
         ],
     }
     output_dir.mkdir(parents=True, exist_ok=True)
