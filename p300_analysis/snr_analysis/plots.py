@@ -49,12 +49,14 @@ def save(fig, folder, name, dpi):
     plt.close(fig)
 
 
-def epoch_ticks(axis, values):
+def epoch_ticks(axis, values, preferred=()):
     values = np.unique(np.asarray(values, dtype=int))
     if len(values):
-        if len(values) > 10:
-            values = values[np.linspace(0, len(values) - 1, 10, dtype=int)]
-        axis.set_xticks(values)
+        regular = np.intersect1d(values, preferred)
+        if len(regular):
+            axis.set_xticks(regular)
+        else:
+            axis.xaxis.set_major_locator(MaxNLocator(nbins=6, integer=True))
 
 
 def plot_subject(summary, examples, folder, settings):
@@ -80,7 +82,7 @@ def plot_subject(summary, examples, folder, settings):
                 if column == "snr_db_median":
                     axis.fill_between(cell.n.to_numpy(), cell.snr_db_q05.to_numpy(),
                                       cell.snr_db_q95.to_numpy(), color=COLORS[nominal], alpha=.12)
-            epoch_ticks(axis, random.loc[random.direction == direction, "n"])
+            epoch_ticks(axis, random.loc[random.direction == direction, "n"], settings.n_values)
             if column in ("both_peak_rate", "unresolved_fraction"):
                 axis.set_ylim(-.03, 1.03)
             if column == "snr_loss_db":
@@ -100,7 +102,7 @@ def plot_subject(summary, examples, folder, settings):
             cell = cell.sort_values("n")
             style, alpha = styles[sampling]
             axis.plot(cell.n, cell.snr_db_median, linestyle=style, alpha=alpha, color=COLORS[nominal])
-        epoch_ticks(axis, fixed.loc[fixed.direction == direction, "n"])
+        epoch_ticks(axis, fixed.loc[fixed.direction == direction, "n"], settings.n_values)
     contrast_legend(fig, fixed, [Line2D([], [], color="#666", ls=styles[s][0], label=s.capitalize()) for s in styles])
     save(fig, folder, "chronological_snr.png", settings.dpi)
 
@@ -111,7 +113,7 @@ def plot_subject(summary, examples, folder, settings):
             cell = cell.sort_values("n")
             axis.plot(cell.n, cell.snr_db_median, color=COLORS[nominal],
                       ls="-" if split == "random_pairs" else "--")
-        epoch_ticks(axis, first.loc[first.direction == direction, "n"])
+        epoch_ticks(axis, first.loc[first.direction == direction, "n"], settings.n_values)
     contrast_legend(fig, first, [Line2D([], [], color="#666", label="Random halves"),
                                Line2D([], [], color="#666", ls="--", label="Early / late halves")])
     save(fig, folder, "temporal_split_sensitivity.png", settings.dpi)
@@ -154,7 +156,7 @@ def plot_subject(summary, examples, folder, settings):
                     axis.plot(values.index, [as_db(v) for v in values], color=COLORS[nominal],
                               ls="-" if fold == "early_to_late" else "--",
                               marker="o" if fold == "early_to_late" else "x", ms=3)
-                epoch_ticks(axis, selected.loc[selected.direction == direction, x])
+                epoch_ticks(axis, selected.loc[selected.direction == direction, x], settings.n_values)
             contrast_legend(fig, held, [Line2D([], [], color="#666", label="Train early / test late"),
                                       Line2D([], [], color="#666", ls="--", label="Train late / test early")])
             save(fig, folder, name, settings.dpi)
@@ -168,27 +170,37 @@ def plot_center(summary, folder, settings):
                     & (summary.noise_split == "random_pairs")]
     if frame.empty:
         return
+    cohort = set(frame.recording)
     fig, axes = panels(f"Center {int(frame.center.iloc[0])} — SNR vs epoch count\n"
-                       "Fixed full-recording filters; each recording has equal weight", "SNR (dB)")
+                       f"Fixed filters; same {len(cohort)} recordings at every group point", "SNR (dB)")
     aggregate = []
     for axis, direction in zip(axes, DIRECTIONS):
         for nominal, cell in frame[frame.direction == direction].groupby("dE_nominal"):
+            common_ns = {
+                n for n, group in cell.groupby("n")
+                if set(group.recording) == cohort and len(group) == len(cohort)
+                and np.isfinite(group.snr_linear_median).all()
+            }
             for _, person in cell.groupby("recording"):
-                person = person.sort_values("n")
+                person = person[person.n.isin(common_ns)].sort_values("n")
                 axis.plot(person.n, person.snr_db_median, color=COLORS[nominal], alpha=.25, lw=.8)
             xs, ys = [], []
             for n, group in cell.groupby("n"):
                 median = float(group.snr_linear_median.median())
-                xs.append(n)
-                ys.append(as_db(median))
+                if n in common_ns:
+                    xs.append(n)
+                    ys.append(as_db(median))
                 aggregate.append({"center": int(frame.center.iloc[0]), "direction": direction,
                                   "dE_nominal": nominal, "dE": group.dE.mean(), "n": n,
                                   "recordings_total": len(group),
+                                  "expected_recordings": len(cohort),
+                                  "included_in_group_curve": n in common_ns,
                                   "recordings_with_valid_noise": int(group.snr_linear_median.notna().sum()),
                                   "snr_linear_median": median, "snr_db_median": as_db(median),
                                   "mean_unresolved_fraction": group.unresolved_fraction.mean()})
             axis.plot(xs, ys, "o-", color=COLORS[nominal], ms=4, lw=2)
-        epoch_ticks(axis, frame.loc[frame.direction == direction, "n"])
+        plotted_ns = [x for line in axis.lines for x in line.get_xdata()]
+        epoch_ticks(axis, plotted_ns, settings.n_values)
     contrast_legend(fig, frame, [Line2D([], [], color="#777", alpha=.3, label="Individual recordings"),
                                Line2D([], [], color="#777", lw=2, label="Median across recordings")])
     save(fig, folder, "center_snr.png", settings.dpi)

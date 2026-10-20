@@ -159,9 +159,12 @@ def evaluate_cells(epochs_data, pairs, weights, template, reference_weights, ref
     signals = project_pairs(epochs_data, pairs, weights)
     reference_signals = project_pairs(epochs_data, pairs, reference_weights)
     summaries, examples = [], []
-    for (direction, nominal), cell in pairs.groupby(["direction", "dE_nominal"], sort=True):
+    cells = list(pairs.groupby(["direction", "dE_nominal"], sort=True))
+    for cell_number, ((direction, nominal), cell) in enumerate(cells, 1):
         if direction not in DIRECTIONS or nominal not in CONTRASTS:
             continue
+        print(f"    {context['stage']} {cell_number}/{len(cells)}: {direction}, "
+              f"метка dE={nominal:g}, {repeats} повторов", flush=True)
         indices = pairs.index.get_indexer(cell.index)
         reference = reference_signals[indices].mean(axis=0)
         cell_context = {**context, "direction": direction, "dE_nominal": float(nominal),

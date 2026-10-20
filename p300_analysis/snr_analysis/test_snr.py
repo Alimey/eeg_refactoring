@@ -206,6 +206,53 @@ class SNRTests(unittest.TestCase):
         self.assertEqual(fit.call_count, 4)
         self.assertTrue(all(r["train_n"] == 8 and r["status"] == "failed" for r in report))
 
+    def unequal_maxima_summary(self):
+        rows = []
+        for recording, points in (("A", [(20, 1.), (40, 4.), (196, 100.)]),
+                                   ("B", [(20, 9.), (40, 16.), (200, .1), (216, 80.)])):
+            for n, value in points:
+                rows.append({"center": 0, "recording": recording, "direction": "+a",
+                             "dE_nominal": 3., "dE": 2.8, "n": n, "stage": "fixed_filter",
+                             "sampling": "random", "noise_split": "random_pairs",
+                             "snr_linear_median": value, "snr_db_median": as_db(value),
+                             "unresolved_fraction": 0.})
+        return pd.DataFrame(rows)
+
+    def test_group_curve_never_connects_different_recording_sets(self):
+        import matplotlib.pyplot as plt
+        from snr_analysis.plots import plot_center
+        frame = self.unequal_maxima_summary()
+        original = frame.copy(deep=True)
+        with tempfile.TemporaryDirectory() as directory, patch("snr_analysis.plots.save") as save:
+            plot_center(frame, directory, Settings())
+            figure = save.call_args.args[0]
+            axis = figure.axes[0]
+            group_line = next(line for line in axis.lines if line.get_linewidth() == 2.)
+            np.testing.assert_equal(group_line.get_xdata(), [20, 40])
+            np.testing.assert_allclose(group_line.get_ydata(), [as_db(5.), as_db(10.)])
+            np.testing.assert_equal(axis.get_xticks(), [20, 40])
+            for line in axis.lines:
+                np.testing.assert_equal(line.get_xdata(), [20, 40])
+            table = pd.read_csv(Path(directory) / "center_summary.csv")
+            self.assertEqual(table.loc[table.included_in_group_curve, "n"].tolist(), [20, 40])
+            self.assertTrue((table.expected_recordings == 2).all())
+            plt.close(figure)
+        pd.testing.assert_frame_equal(frame, original)
+
+    def test_plots_only_reuses_saved_tables_without_loading_bdf(self):
+        import snr_analysis.main as app
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory) / "0_center" / "snr"
+            folder.mkdir(parents=True)
+            self.unequal_maxima_summary().to_csv(folder / "all_subjects_summary.csv", index=False)
+            with patch.object(sys, "argv", ["snr", "--center", "0", "--plots-only", "--output-dir", directory]), patch.object(
+                    app, "person_process", side_effect=AssertionError("BDF must not be loaded")), patch.object(
+                    app, "run", side_effect=AssertionError("SNR must not be recalculated")), patch.object(
+                    app, "plot_subject") as subject_plots, patch.object(app, "plot_center") as center_plot, contextlib.redirect_stdout(io.StringIO()):
+                app.main()
+            self.assertEqual(subject_plots.call_count, 2)
+            self.assertEqual(center_plot.call_count, 1)
+
     def test_end_to_end_two_centers_with_real_xdawn_and_held_out_data(self):
         epochs, journal = synthetic_recording(12)
         contrasts = {(d, c): 1.41 * c ** .63 for d in DIRECTIONS for c in CONTRASTS}

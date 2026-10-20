@@ -175,11 +175,25 @@ def main():
     parser.add_argument("--center", type=int, choices=sorted(DATA_FOLDERS_DICT),
                         help="Обработать все записи выбранного центра вместо списка SUBJECTS")
     parser.add_argument("--output-dir", type=Path, default=Path(SAVE_DIR))
+    parser.add_argument("--plots-only", action="store_true",
+                        help="Перестроить графики из готовых таблиц без расчёта SNR и чтения BDF")
     args = parser.parse_args()
     settings = replace(SETTINGS, repeats=args.repeats, cv_resamples=args.cv_resamples,
                        cv_model_repeats=args.cv_model_repeats, cv_enabled=not args.skip_cv)
     subjects = SUBJECTS if args.center is None else [
         (args.center, i) for i in range(len(DATA_FOLDERS_DICT[args.center]))]
+    if args.plots_only:
+        for center in sorted({c for c, _ in subjects}):
+            folder = args.output_dir / f"{center}_center" / "snr"
+            path = folder / "all_subjects_summary.csv"
+            if not path.is_file():
+                raise SystemExit(f"Нет готовой таблицы {path}. Сначала завершите расчёт этого центра.")
+            frame = pd.read_csv(path)
+            for recording, person in frame.groupby("recording"):
+                plot_subject(person, [], folder / recording, settings)
+            plot_center(frame, folder, settings)
+            print(f"Графики обновлены: {folder}", flush=True)
+        return
     _, errors = run(subjects, output_root=args.output_dir, settings=settings)
     if errors:
         raise SystemExit(1)
