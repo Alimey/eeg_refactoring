@@ -15,6 +15,7 @@ from config import DATA_FOLDERS_DICT, SAVE_DIR
 from contrasts import load_subject_contrasts
 from data_loading import person_process
 from snr_analysis.analysis import analyze
+from snr_analysis.counts import epoch_counts
 from snr_analysis.group import analyze_group
 from snr_analysis.plots import plot_snr
 from snr_analysis.settings import SETTINGS, SUBJECTS
@@ -28,6 +29,7 @@ def analyze_subject(center, person_index, output_root, settings):
     print("  Загрузка и предобработка записи", flush=True)
     epochs = person_process(center, recording)
     summary, data = analyze(epochs, center, person_index, recording, contrasts, settings)
+    data["epoch_counts"] = epoch_counts(epochs, center, recording, settings)
     folder.mkdir(parents=True, exist_ok=True)
     summary.to_csv(folder / "summary.csv", index=False)
     plot_snr(summary, folder, settings)
@@ -57,6 +59,10 @@ def run(subjects=SUBJECTS, output_root=SAVE_DIR, settings=SETTINGS, plots_only=F
             print(f"ОШИБКА: {errors[-1]}", flush=True)
     for center in sorted({c for c, _ in subjects}):
         folder = Path(output_root) / f"{center}_center" / "snr"
+        counts = [record["epoch_counts"] for record in group_data.get(center, []) if "epoch_counts" in record]
+        if counts:
+            folder.mkdir(parents=True, exist_ok=True)
+            pd.concat(counts, ignore_index=True).to_csv(folder / "epoch_counts.csv", index=False)
         if center in failed_centers:
             print(f"Групповой расчёт центра {center} пропущен: не обработаны все выбранные люди", flush=True)
             continue
@@ -85,16 +91,48 @@ def run(subjects=SUBJECTS, output_root=SAVE_DIR, settings=SETTINGS, plots_only=F
     return summaries, errors
 
 
+def count_only(subjects, output_root, settings):
+    settings.validate()
+    tables, errors = [], []
+    for center, index in subjects:
+        recording = DATA_FOLDERS_DICT[center][index]
+        print(f"\n=== Подсчёт эпох: center {center} / {recording} ===", flush=True)
+        try:
+            epochs = person_process(center, recording)
+            table = epoch_counts(epochs, center, recording, settings)
+            tables.append(table)
+            print(f"  Эпох: {len(epochs)}, без меток: {table.unmatched_epochs_in_recording.iloc[0]}, "
+                  f"на условие: {table.available_epochs.min()}–{table.available_epochs.max()}", flush=True)
+        except (FileNotFoundError, ValueError, RuntimeError) as error:
+            errors.append(f"{recording}: {error}")
+            print(f"ОШИБКА: {errors[-1]}", flush=True)
+    for center in sorted({c for c, _ in subjects}):
+        frames = [table for table in tables if int(table.center.iloc[0]) == center]
+        if frames:
+            folder = Path(output_root) / f"{center}_center" / "snr"
+            folder.mkdir(parents=True, exist_ok=True)
+            pd.concat(frames, ignore_index=True).to_csv(folder / "epoch_counts.csv", index=False)
+            print(f"Таблица: {folder / 'epoch_counts.csv'}", flush=True)
+    return tables, errors
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--center", type=int, choices=sorted(DATA_FOLDERS_DICT))
     parser.add_argument("--repeats", type=int, default=SETTINGS.repeats)
     parser.add_argument("--output-dir", type=Path, default=Path(SAVE_DIR))
     parser.add_argument("--plots-only", action="store_true", help="Обновить графики из готовых summary.csv")
+    parser.add_argument("--counts-only", action="store_true", help="Только подсчитать эпохи, без xDAWN и SNR")
     args = parser.parse_args()
     subjects = SUBJECTS if args.center is None else [
         (args.center, i) for i in range(len(DATA_FOLDERS_DICT[args.center]))]
-    _, errors = run(subjects, args.output_dir, replace(SETTINGS, repeats=args.repeats), args.plots_only)
+    settings = replace(SETTINGS, repeats=args.repeats)
+    if args.counts_only and args.plots_only:
+        parser.error("Выберите один режим: --counts-only или --plots-only")
+    if args.counts_only:
+        _, errors = count_only(subjects, args.output_dir, settings)
+    else:
+        _, errors = run(subjects, args.output_dir, settings, args.plots_only)
     if errors:
         raise SystemExit(1)
 

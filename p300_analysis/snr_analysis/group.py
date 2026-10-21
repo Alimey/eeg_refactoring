@@ -35,13 +35,18 @@ def analyze_group(records, settings):
         for nominal in CONTRASTS:
             key = direction, nominal
             if any(key not in record["signals"] for record in records):
-                print(f"  Группа: пропуск {direction}, метка dE={nominal:g} — условие есть не у всех", flush=True)
+                missing = ", ".join(record["recording"] for record in records if key not in record["signals"])
+                print(f"  Группа: пропуск {direction}, метка dE={nominal:g} — нет эпох у {missing}", flush=True)
                 continue
             available = [len(record["signals"][key]) for record in records]
+            limiting = ", ".join(record["recording"] for record, n in zip(records, available) if n == min(available))
             ns = sorted({n for n in settings.n_values if n <= min(available)})
             if not ns:
+                print(f"  Группа: нет точек {direction}, метка dE={nominal:g} — "
+                      f"у {limiting} только {min(available)} эпох, нужно хотя бы {min(settings.n_values)}", flush=True)
                 continue
-            print(f"  Групповой SNR: {direction}, метка dE={nominal:g}, {count} человек", flush=True)
+            print(f"  Групповой SNR: {direction}, метка dE={nominal:g}, {count} человек; "
+                  f"N до {max(ns)} — минимум {min(available)} эпох у {limiting}", flush=True)
             averages = {n: np.zeros((settings.repeats, len(times))) for n in ns}
             for record, sign in zip(records, signs):
                 digest = hashlib.sha256(f"group/{center}/{record['recording']}/{direction}/{nominal:g}".encode()).digest()
