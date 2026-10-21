@@ -9,11 +9,33 @@ import numpy as np
 from config import CONTRASTS, DIRECTIONS
 from epoch_count_analysis.analysis import METHOD
 from epoch_count_analysis.correlations import CORRELATION_METHOD, FIELDS
+from epoch_count_analysis.sampling import EPOCH_POLICY, requested_grid
+
+
+def epoch_ticks(values, settings):
+    values = sorted(set(values))
+    if not values:
+        return []
+    regular = sorted(set(settings.n_values))
+    ticks = [n for n in regular if values[0] <= n <= values[-1]]
+    if values[-1] not in ticks:
+        spacing = min(np.diff(regular)) / 2 if len(regular) > 1 else 0
+        if ticks and values[-1] - ticks[-1] < spacing:
+            ticks.pop()
+        ticks.append(values[-1])
+    return ticks
+
+
+def _requested_rows(cell, settings):
+    grid = requested_grid([int(cell.n.max())] if not cell.empty else [], settings)
+    return cell[cell.n.isin(grid)].sort_values('n')
 
 
 def plot_snr(summary, folder, settings, group=False):
     if "method" not in summary or set(summary.method) != {METHOD}:
         raise ValueError("Таблица рассчитана старым методом SNR. Запустите анализ без --plots-only")
+    if 'epoch_policy' not in summary or set(summary.epoch_policy) != {EPOCH_POLICY}:
+        raise ValueError('Изменилась логика отбора эпох. Запустите анализ без --plots-only')
     if summary.empty:
         raise ValueError("В таблице нет оценок SNR")
     if group and ("scope" not in summary or set(summary.scope) != {"group_erp"}):
@@ -28,7 +50,7 @@ def plot_snr(summary, folder, settings, group=False):
     plotted_ns = set()
     for index, (axis, direction) in enumerate(zip(axes.flat, DIRECTIONS)):
         for nominal, cell in summary[summary.direction == direction].groupby("dE_nominal"):
-            cell = cell[cell.n.isin(settings.n_values)].sort_values("n")
+            cell = _requested_rows(cell, settings)
             if cell.empty:
                 continue
             plotted_ns.update(cell.n)
@@ -42,15 +64,17 @@ def plot_snr(summary, folder, settings, group=False):
         if index % 2 == 0:
             axis.set_ylabel("SNR (dB)")
         if index >= 2:
-            axis.set_xlabel("Epochs per participant per condition" if group else "Averaged epochs per condition")
+            axis.set_xlabel("Requested epochs per participant per condition" if group
+                            else "Requested epochs per condition")
     if plotted_ns:
-        axes[0, 0].set_xticks(sorted(plotted_ns))
+        axes[0, 0].set_xticks(epoch_ticks(plotted_ns, settings))
     handles = [Line2D([], [], color=colors[nominal], lw=2,
                       label=f"ΔE = {cell.dE.mean():.1f}")
                for nominal, cell in summary.groupby("dE_nominal")]
     fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(.5, .005),
                ncol=5, frameon=False, fontsize=9)
-    fig.text(.5, .075, "Shading: 5–95% of random subsets", ha="center", fontsize=8, color="#666")
+    fig.text(.5, .075, "Shading: 5–95% of random subsets\nUsed epochs: min(N, available)",
+             ha="center", fontsize=8, color="#666")
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / ("group_snr_by_direction.png" if group else "snr_by_direction.png")
@@ -74,7 +98,7 @@ def plot_correlations(summary, folder, settings):
         fig.subplots_adjust(left=.08, right=.98, bottom=.13, top=.86, hspace=.3, wspace=.15)
         for index, (axis, direction) in enumerate(zip(axes.flat, [*DIRECTIONS, 'all'])):
             cell = summary[(summary.field == field) & (summary.direction == direction)]
-            cell = cell[cell.n.isin(settings.n_values)].sort_values('n')
+            cell = _requested_rows(cell, settings)
             for name, _, color in curves:
                 axis.plot(cell.n, cell[f'{name}_median'], color=color, ms=3.5, lw=1.5,
                           marker='o' if name == 'pearson' else 's',
@@ -88,7 +112,7 @@ def plot_correlations(summary, folder, settings):
             axis.spines[['top', 'right']].set_visible(False)
             axis.tick_params(labelsize=9, labelbottom=index >= 3 or index == 2)
             axis.set_ylim(-1.05, 1.05)
-            axis.set_xticks(sorted(summary.loc[summary.n.isin(settings.n_values), 'n'].unique()))
+            axis.set_xticks(epoch_ticks(cell.n, settings))
         legend = axes.flat[-1]
         legend.axis('off')
         legend.legend(handles=[Line2D([], [], color=color, lw=1.5, label=label,
@@ -96,11 +120,11 @@ def plot_correlations(summary, folder, settings):
                                       linestyle='-' if name == 'pearson' else '--')
                                for name, label, color in curves], loc='upper left', frameon=False,
                       bbox_to_anchor=(.05, .85))
-        legend.text(.08, .43, 'Line: median\nShading: 5th–95th percentiles\nof random epoch subsets',
-                    transform=legend.transAxes, fontsize=9, color='#666666', linespacing=1.6)
+        legend.text(.08, .58, 'Line: median\nShading: 5th–95th percentiles\nof random epoch subsets\nUsed: min(N, available epochs)',
+                    transform=legend.transAxes, va='top', fontsize=9, color='#666666', linespacing=1.6)
         fig.suptitle(f'{titles[field]} — center {int(first.center)} — {int(first.n_subjects)} participants',
                      fontsize=13)
-        fig.supxlabel('Epochs per participant per condition', fontsize=11, y=.035)
+        fig.supxlabel('Requested epochs per participant per condition', fontsize=11, y=.035)
         fig.supylabel('Correlation coefficient', fontsize=11, x=.015)
         path = folder / f'correlation_{field}_by_epochs.png'
         fig.savefig(path, dpi=settings.dpi)

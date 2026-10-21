@@ -31,15 +31,18 @@ def two_records():
 
 class GroupSNRTests(unittest.TestCase):
     def test_snr_of_group_erp_not_mean_of_individual_snr(self):
-        settings = Settings(n_values=(1, 3, 5), repeats=5, signal_window_ms=(60., 100.))
+        settings = Settings(n_values=(1, 3, 5, 10), repeats=5, signal_window_ms=(60., 100.))
         with patch("epoch_count_analysis.group.detect_subject_peak_pair", side_effect=[(1., 100, 170), (-1., 100, 170)]), contextlib.redirect_stdout(io.StringIO()):
             summary = analyze_group(two_records(), settings)
-        self.assertEqual(summary.n.tolist(), [1, 3])
-        self.assertEqual(summary.total_epochs.tolist(), [2, 6])
+        self.assertEqual(summary.n.tolist(), [1, 3, 5])
+        self.assertEqual(summary.total_epochs.tolist(), [2, 6, 8])
+        self.assertEqual(summary.used_epochs_min.tolist(), [1, 3, 3])
+        self.assertEqual(summary.used_epochs_max.tolist(), [1, 3, 5])
+        self.assertEqual(summary.capped_subjects.tolist(), [0, 0, 1])
         self.assertTrue((summary.n_subjects == 2).all())
         self.assertTrue((summary.recordings == "A;B").all())
         # Средний ERP: фон ±0.75, ответ ±3; отношение мощностей = 16.
-        np.testing.assert_allclose(summary.snr_linear_median, [16., 16.])
+        np.testing.assert_allclose(summary.snr_linear_median, [16., 16., 16.])
         self.assertNotAlmostEqual(summary.snr_linear_median.iloc[0], (4. + 64.) / 2)
 
     def test_missing_condition_never_removes_one_person_from_curve(self):
@@ -90,6 +93,9 @@ class GroupSNRTests(unittest.TestCase):
         import epoch_count_analysis.analysis as analysis
         import epoch_count_analysis.main as app
         epochs = synthetic_epochs()
+        shorter = epochs[np.arange(0, len(epochs), 2)]
+        within_condition = epochs.metadata.groupby(['direction', 'dE']).cumcount()
+        longer = epochs[np.flatnonzero((epochs.metadata.direction != '+a') | (within_condition < 25))]
         contrasts = {(d, c): 1.41 * c ** .63 for d in DIRECTIONS for c in CONTRASTS}
         settings = Settings(n_values=(20, 40), repeats=5, dpi=70)
         subjects = [(0, 0), (0, 1), (1, 0), (1, 1)]
@@ -97,7 +103,8 @@ class GroupSNRTests(unittest.TestCase):
             root = Path(directory)
             with patch.object(app, "DATA_FOLDERS_DICT", {0: ["A", "B"], 1: ["C", "D"]}), patch.object(
                     app, "load_subject_contrasts", return_value=contrasts), patch.object(
-                    app, "person_process", side_effect=lambda *a: epochs.copy()), patch.object(
+                    app, "person_process", side_effect=lambda center, name:
+                        shorter.copy() if name in ('A', 'C') else longer.copy()), patch.object(
                     analysis, "SUBJECT_COMPONENTS", {key: 1 for key in subjects}), patch.object(
                     analysis, "fit_xdawn", wraps=analysis.fit_xdawn) as fits, contextlib.redirect_stdout(io.StringIO()):
                 _, errors = app.run(subjects, root, settings)
@@ -107,14 +114,23 @@ class GroupSNRTests(unittest.TestCase):
                     folder = root / f"{center}_center" / "epoch_count"
                     group = pd.read_csv(folder / "group_summary.csv")
                     self.assertEqual(set(group.n_subjects), {2})
-                    np.testing.assert_equal(group.total_epochs.to_numpy(), group.n.to_numpy() * 2)
+                    np.testing.assert_equal(group.total_epochs.to_numpy(), group.n.to_numpy() + 20)
+                    self.assertTrue((group.used_epochs_min == 20).all())
                     self.assertTrue((folder / "group_snr_by_direction.png").is_file())
                     correlations = pd.read_csv(folder / "correlations.csv")
-                    self.assertEqual(set(correlations.n), {20, 40})
+                    self.assertEqual(set(correlations.n), {20, 25, 40})
+                    self.assertEqual(correlations[correlations.direction == '+a'].n.max(), 25)
                     self.assertEqual(set(correlations.field), {'amp', 'lat', 'neg_amp', 'neg_lat'})
                     self.assertEqual(set(correlations.direction), {*DIRECTIONS, 'all'})
                     self.assertTrue((correlations.n_subjects == 2).all())
                     self.assertTrue((correlations.point_count_max <= 10).all())
+                    capped = correlations[correlations.n == 40]
+                    self.assertTrue((capped.used_epochs_min == 20).all())
+                    self.assertTrue((capped.used_epochs_max == 40).all())
+                    usage = pd.read_csv(folder / 'epoch_usage.csv')
+                    capped_usage = usage[(usage.n == 40) & usage.recording.isin(['A', 'C'])]
+                    self.assertFalse(capped_usage.empty)
+                    self.assertTrue((capped_usage.used_epochs == 20).all())
                     for field in ('amp', 'lat', 'neg_amp', 'neg_lat'):
                         self.assertTrue((folder / f'correlation_{field}_by_epochs.png').is_file())
                 with patch.object(app, "person_process", side_effect=AssertionError("BDF must not be read")):

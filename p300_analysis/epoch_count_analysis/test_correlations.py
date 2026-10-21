@@ -25,10 +25,12 @@ def peak_records(repeats=5):
     rng = np.random.default_rng(812)
     records = []
     for person in range(3):
-        record = {'center': 0, 'recording': f'person_{person}', 'contrasts': {}, 'peak_samples': {}}
+        record = {'center': 0, 'recording': f'person_{person}', 'contrasts': {},
+                  'peak_samples': {}, 'available_epochs': {}}
         for d_index, direction in enumerate(DIRECTIONS):
             for c in CONTRASTS:
                 key = direction, c
+                record['available_epochs'][key] = 40
                 record['contrasts'][key] = c * .5 + d_index * .13 + person * .02
                 record['peak_samples'][key] = {}
                 for n in (20, 40):
@@ -114,15 +116,21 @@ class CorrelationTests(unittest.TestCase):
                 self.assertEqual(row.n_subjects, 3)
                 self.assertEqual(row.recordings, 'person_0;person_1;person_2')
 
-    def test_n_requires_all_conditions_from_all_people(self):
+    def test_shorter_condition_is_capped_without_removing_person_or_n(self):
         records = peak_records()
-        del records[0]['peak_samples'][('+a', 3)][40]
+        records[0]['available_epochs'][('+a', 3)] = 30
+        records[0]['peak_samples'][('+a', 3)][30] = records[0]['peak_samples'][('+a', 3)].pop(40)
         with contextlib.redirect_stdout(io.StringIO()):
             table = analyze_correlations(records, Settings(n_values=(20, 40), repeats=5))
-        self.assertEqual(set(table.n), {20})
+        self.assertEqual(set(table.n), {20, 40})
         self.assertTrue((table.n_subjects == 3).all())
-        records[0]['peak_samples'].pop(('+a', 3))
-        with self.assertRaisesRegex(ValueError, 'нет общего N'):
+        capped = table[(table.n == 40) & (table.direction == '+a')]
+        self.assertTrue((capped.used_epochs_min == 30).all())
+        self.assertTrue((capped.used_epochs_max == 40).all())
+        self.assertTrue((capped.total_epochs == 590).all())
+        self.assertTrue((capped.capped_cells == 1).all())
+        records[0]['available_epochs'][('+a', 3)] = 0
+        with self.assertRaisesRegex(ValueError, 'Нет эпох'):
             analyze_correlations(records, Settings(n_values=(20, 40), repeats=5))
 
     def test_missing_peaks_are_not_replaced_by_zero(self):
@@ -137,6 +145,37 @@ class CorrelationTests(unittest.TestCase):
         self.assertTrue(missing.pearson_median.isna().all())
         self.assertTrue((missing.pearson_valid_repeats == 0).all())
         self.assertTrue((missing.point_count_max == 0).all())
+
+    def test_person_with_140_epochs_is_kept_up_to_other_persons_200(self):
+        records = peak_records()
+        settings = Settings(n_values=(100, 140, 160, 180, 200, 220), repeats=5)
+        for i, record in enumerate(records):
+            for key, samples in record['peak_samples'].items():
+                count = 140 if i == 0 else 200
+                record['available_epochs'][key] = count
+                template = samples[40]
+                record['peak_samples'][key] = {min(n, count): template for n in settings.n_values}
+        with contextlib.redirect_stdout(io.StringIO()):
+            table = analyze_correlations(records, settings)
+        self.assertEqual(set(table.n), {100, 140, 160, 180, 200})
+        self.assertTrue((table.n_subjects == 3).all())
+        last = table[(table.n == 200) & (table.direction == '+a')]
+        self.assertTrue((last.used_epochs_min == 140).all())
+        self.assertTrue((last.used_epochs_max == 200).all())
+        self.assertTrue((last.total_epochs == (140 + 200 + 200) * 5).all())
+        self.assertTrue((last.capped_cells == 5).all())
+
+    def test_correlations_stop_at_maximum_even_between_requested_grid_points(self):
+        records = peak_records()
+        settings = Settings(n_values=(20, 40, 60), repeats=5)
+        for record in records:
+            for key, samples in record['peak_samples'].items():
+                record['available_epochs'][key] = 30
+                samples[30] = samples.pop(40)
+        with contextlib.redirect_stdout(io.StringIO()):
+            table = analyze_correlations(records, settings)
+        self.assertEqual(set(table.n), {20, 30})
+        self.assertTrue((table[table.n == 30].used_epochs_min == 30).all())
 
 
 if __name__ == '__main__':

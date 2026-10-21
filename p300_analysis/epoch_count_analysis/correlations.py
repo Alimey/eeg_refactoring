@@ -7,10 +7,11 @@ from scipy.stats import rankdata
 from config import AMP_NORM, CONTRASTS, DIRECTIONS, SUBJECT_PEAK_WINDOW_OVERRIDES
 from group_analysis import normalize_amplitudes, subject_contrast, subject_value
 from peaks import detect_subject_peak_pair, extract_local_peak, make_adaptive_peak_windows
+from epoch_count_analysis.sampling import EPOCH_POLICY, condition_rng, requested_grid, sample_averages
 
 
 FIELDS = ('amp', 'lat', 'neg_amp', 'neg_lat')
-CORRELATION_METHOD = 'main_subject_points_fixed_windows_v1'
+CORRELATION_METHOD = 'main_subject_points_capped_epochs_v2'
 
 
 def prepare_peak_windows(mean_erp_uv, times, subject_key):
@@ -71,14 +72,32 @@ def analyze_correlations(records, settings):
     if len({record['recording'] for record in records}) != len(records):
         raise ValueError('Один испытуемый не должен учитываться в группе дважды')
     keys = [(direction, nominal) for direction in DIRECTIONS for nominal in CONTRASTS]
-    ns = set(settings.n_values)
     for record in records:
         if record.get('peak_error'):
             raise ValueError(f"{record['recording']}: {record['peak_error']}")
         for key in keys:
-            ns.intersection_update(record.get('peak_samples', {}).get(key, {}))
-    if not ns:
-        raise ValueError('Для корреляций нет общего N для всех людей, направлений и контрастов')
+            count = record.get('available_epochs', {}).get(key, 0)
+            if count <= 0:
+                raise ValueError(f"Нет эпох для {record['recording']}, условие {key}")
+    panel_ns = {
+        direction: requested_grid([record['available_epochs'][key]
+                                  for record in records for key in keys
+                                  if direction is None or key[0] == direction], settings)
+        for direction in [*DIRECTIONS, None]
+    }
+    ns = sorted({n for values in panel_ns.values() for n in values})
+    for record in records:
+        for key in keys:
+            missing = sorted({min(n, record['available_epochs'][key]) for n in ns}
+                             - record.get('peak_samples', {}).get(key, {}).keys())
+            if missing:
+                if record.get('peak_windows') is None or key not in record.get('signals', {}):
+                    raise ValueError(f"Нет результатов для {record['recording']}, {key}: "
+                                     "запустите полный анализ заново")
+                rng = condition_rng(record['center'], record['recording'], *key, settings)
+                for used, average in sample_averages(record['signals'][key], missing, settings, rng):
+                    record['peak_samples'][key][used] = extract_peak_samples(
+                        average * record['component_scale_uv'], record['times'], record['peak_windows'])
 
     rows = []
     for n in sorted(ns):
@@ -89,12 +108,17 @@ def analyze_correlations(records, settings):
             for record in records:
                 person = {'label': record['recording'], 'contrast': record['contrasts']}
                 for field in FIELDS:
-                    person[field] = {key: record['peak_samples'][key][n][field][repeat] for key in keys}
+                    person[field] = {
+                        key: record['peak_samples'][key][min(n, record['available_epochs'][key])][field][repeat]
+                        for key in keys
+                    }
                 people.append(person)
             normalize_amplitudes(people, AMP_NORM, verbose=False)
             repeats.append(people)
         for field in FIELDS:
             for direction in [*DIRECTIONS, None]:
+                if n not in panel_ns[direction]:
+                    continue
                 x, y = [], []
                 for people in repeats:
                     x.append([subject_contrast(person, field, direction, nominal)
@@ -102,9 +126,15 @@ def analyze_correlations(records, settings):
                     y.append([subject_value(person, field, direction, nominal)
                               for person in people for nominal in CONTRASTS])
                 pearson, spearman, counts = correlation_coefficients(x, y)
+                panel_keys = [key for key in keys if direction is None or key[0] == direction]
+                used = [min(n, record['available_epochs'][key])
+                        for record in records for key in panel_keys]
                 row = {'method': CORRELATION_METHOD, 'center': records[0]['center'],
                        'field': field, 'direction': direction if direction is not None else 'all',
                        'n': n, 'n_subjects': len(records), 'repeats': settings.repeats,
+                       'epoch_policy': EPOCH_POLICY, 'used_epochs_min': min(used),
+                       'used_epochs_max': max(used), 'total_epochs': sum(used),
+                       'capped_cells': sum(value < n for value in used),
                        'recordings': ';'.join(record['recording'] for record in records),
                        'amplitude_normalization': str(AMP_NORM),
                        'point_count_min': int(counts.min()), 'point_count_max': int(counts.max())}

@@ -1,7 +1,5 @@
 """Усреднение N эпох, SNR и показатели VEP для групповых корреляций."""
 
-import hashlib
-
 import mne
 import numpy as np
 import pandas as pd
@@ -9,6 +7,7 @@ import pandas as pd
 from config import CONTRASTS, DEFAULT_COMPONENT, DIRECTIONS, SUBJECT_COMPONENTS
 from xdawn import fit_xdawn
 from epoch_count_analysis.correlations import extract_peak_samples, prepare_peak_windows
+from epoch_count_analysis.sampling import EPOCH_POLICY, condition_rng, requested_grid, sample_averages
 
 
 def as_db(values):
@@ -49,20 +48,13 @@ def summarize_snr(average, times, settings):
     return row
 
 
-def sample_averages(signals, ns, settings, rng):
-    order = np.array([rng.permutation(len(signals))[:max(ns)] for _ in range(settings.repeats)])
-    sums = signals[order]
-    np.cumsum(sums, axis=1, out=sums)
-    for n in ns:
-        yield n, sums[:, n - 1] / n
-
-
 def estimate_curve(signals, times, settings, rng):
     """Одна строка signals — одна эпоха; SNR вычисляется после усреднения N строк."""
-    ns = sorted({n for n in settings.n_values if n <= len(signals)})
+    ns = requested_grid([len(signals)], settings)
     if not ns:
         return []
-    return [{"n": n, "available_epochs": len(signals), **summarize_snr(average, times, settings)}
+    return [{"n": n, "used_epochs": min(n, len(signals)), "available_epochs": len(signals),
+             "epoch_policy": EPOCH_POLICY, **summarize_snr(average, times, settings)}
             for n, average in sample_averages(signals, ns, settings, rng)]
 
 
@@ -93,24 +85,31 @@ def analyze(epochs, center, person_index, recording, contrasts, settings):
         if direction not in DIRECTIONS or nominal not in CONTRASTS:
             continue
         print(f"  Усреднение и пики {number}/{len(cells)}: {direction}, метка dE={nominal:g}", flush=True)
-        digest = hashlib.sha256(f"{center}/{recording}/{direction}/{nominal:g}".encode()).digest()
-        seed = np.random.SeedSequence([settings.seed, *np.frombuffer(digest[:16], dtype="<u4").tolist()])
         signals[(direction, nominal)] = projected[cell.index.to_numpy()]
         key = direction, nominal
-        ns = sorted({n for n in settings.n_values if n <= len(signals[key])})
+        plot_ns = requested_grid([len(signals[key])], settings)
+        ns = sorted(set(settings.n_values) | set(plot_ns))
         peak_samples[key] = {}
-        if not ns:
-            continue
-        for n, average in sample_averages(signals[key], ns, settings, np.random.default_rng(seed)):
-            row = {"n": n, "available_epochs": len(signals[key]), **summarize_snr(average, times, settings)}
-            if windows is not None:
-                peak_samples[key][n] = extract_peak_samples(average * norm * 1e6, times, windows)
+        snr_cache = {}
+        rng = condition_rng(center, recording, direction, nominal, settings)
+        for n, average in sample_averages(signals[key], ns, settings, rng):
+            used = min(n, len(signals[key]))
+            if used not in snr_cache:
+                snr_cache[used] = summarize_snr(average, times, settings)
+                if windows is not None:
+                    peak_samples[key][used] = extract_peak_samples(average * norm * 1e6, times, windows)
+            if n not in plot_ns:
+                continue
+            row = {"n": n, "used_epochs": used, "available_epochs": len(signals[key]),
+                   "epoch_policy": EPOCH_POLICY, **snr_cache[used]}
             rows.append({"center": center, "recording": recording, "component": component,
                          "direction": direction, "dE_nominal": nominal,
                          "dE": contrasts[(direction, nominal)], **row})
     if not rows:
-        raise ValueError("Недостаточно эпох для заданных N; уменьшите n_values в settings.py")
+        raise ValueError("Нет эпох в заданных направлениях и контрастах")
     data = {"center": center, "recording": recording, "times": times, "signals": signals,
             "contrasts": contrasts, "mean_erp": projected.mean(axis=0),
-            "peak_samples": peak_samples, "peak_error": peak_error}
+            "peak_samples": peak_samples, "peak_error": peak_error,
+            "peak_windows": windows, "component_scale_uv": norm * 1e6,
+            "available_epochs": {key: len(values) for key, values in signals.items()}}
     return pd.DataFrame(rows), data

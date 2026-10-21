@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from config import CONTRASTS, DIRECTIONS
-from epoch_count_analysis.analysis import METHOD, estimate_curve
+from epoch_count_analysis.analysis import METHOD, estimate_curve, sample_averages
 from epoch_count_analysis.settings import Settings
 
 
@@ -72,13 +72,23 @@ class SNRTests(unittest.TestCase):
         self.assertEqual(row["valid_noise_fraction"], 0.)
         self.assertTrue(np.isnan(row["snr_db_median"]))
 
-    def test_only_requested_available_n_are_calculated(self):
+    def test_curve_ends_at_available_maximum(self):
         times = np.linspace(-200, 210, 50)
         signals = np.random.default_rng(1).normal(size=(99, len(times)))
         settings = Settings(n_values=(1, 21, 100), repeats=5)
         rows = estimate_curve(signals, times, settings, np.random.default_rng(2))
-        self.assertEqual([r["n"] for r in rows], [1, 21])
+        self.assertEqual([r["n"] for r in rows], [1, 21, 99])
         self.assertTrue(all(r["available_epochs"] == 99 for r in rows))
+        self.assertEqual(rows[-1]['used_epochs'], 99)
+
+    def test_capping_uses_all_available_epochs_without_resampling_them(self):
+        signals = np.random.default_rng(17).normal(size=(147, 50))
+        settings = Settings(n_values=(20, 140, 160, 200), repeats=5)
+        means = dict(sample_averages(signals, settings.n_values, settings, np.random.default_rng(2)))
+        expected = np.broadcast_to(signals.mean(axis=0), (5, 50))
+        np.testing.assert_array_equal(means[160], expected)
+        np.testing.assert_array_equal(means[200], expected)
+        self.assertFalse(np.allclose(means[140], expected))
 
     def test_one_filter_two_files_per_person_and_reject_old_method(self):
         import epoch_count_analysis.analysis as analysis

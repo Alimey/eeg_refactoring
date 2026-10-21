@@ -7,7 +7,8 @@ import pandas as pd
 
 from config import CONTRASTS, DIRECTIONS
 from peaks import detect_subject_peak_pair
-from epoch_count_analysis.analysis import sample_averages, summarize_snr
+from epoch_count_analysis.analysis import summarize_snr
+from epoch_count_analysis.sampling import EPOCH_POLICY, requested_grid, sample_averages
 
 
 def analyze_group(records, settings):
@@ -34,19 +35,16 @@ def analyze_group(records, settings):
     for direction in DIRECTIONS:
         for nominal in CONTRASTS:
             key = direction, nominal
-            if any(key not in record["signals"] for record in records):
-                missing = ", ".join(record["recording"] for record in records if key not in record["signals"])
+            if any(key not in record["signals"] or not len(record["signals"][key]) for record in records):
+                missing = ", ".join(record["recording"] for record in records
+                                    if key not in record["signals"] or not len(record["signals"][key]))
                 print(f"  Группа: пропуск {direction}, метка dE={nominal:g} — нет эпох у {missing}", flush=True)
                 continue
             available = [len(record["signals"][key]) for record in records]
-            limiting = ", ".join(record["recording"] for record, n in zip(records, available) if n == min(available))
-            ns = sorted({n for n in settings.n_values if n <= min(available)})
-            if not ns:
-                print(f"  Группа: нет точек {direction}, метка dE={nominal:g} — "
-                      f"у {limiting} только {min(available)} эпох, нужно хотя бы {min(settings.n_values)}", flush=True)
-                continue
+            ns = requested_grid(available, settings)
             print(f"  Групповой SNR: {direction}, метка dE={nominal:g}, {count} человек; "
-                  f"N до {max(ns)} — минимум {min(available)} эпох у {limiting}", flush=True)
+                  f"N до {max(ns)}, доступно {min(available)}–{max(available)} эпох на человека; "
+                  "используется min(N, доступно)", flush=True)
             averages = {n: np.zeros((settings.repeats, len(times))) for n in ns}
             for record, sign in zip(records, signs):
                 digest = hashlib.sha256(f"group/{center}/{record['recording']}/{direction}/{nominal:g}".encode()).digest()
@@ -54,10 +52,14 @@ def analyze_group(records, settings):
                 for n, average in sample_averages(record["signals"][key], ns, settings, np.random.default_rng(seed)):
                     averages[n] += sign * average / count
             for n in ns:
+                used = [min(n, available_count) for available_count in available]
                 rows.append({"scope": "group_erp", "center": center, "direction": direction,
                              "dE_nominal": nominal,
                              "dE": float(np.mean([record["contrasts"][key] for record in records])),
-                             "n": n, "n_subjects": count, "total_epochs": n * count,
+                             "n": n, "n_subjects": count, "total_epochs": sum(used),
+                             "used_epochs_min": min(used), "used_epochs_max": max(used),
+                             "capped_subjects": sum(value < n for value in used),
+                             "epoch_policy": EPOCH_POLICY,
                              "min_available_epochs_per_subject": min(available),
                              "recordings": ";".join(record["recording"] for record in records),
                              "polarities": ";".join(f"{sign:+.0f}" for sign in signs),

@@ -15,7 +15,7 @@ from config import DATA_FOLDERS_DICT, SAVE_DIR
 from contrasts import load_subject_contrasts
 from data_loading import person_process
 from epoch_count_analysis.analysis import analyze
-from epoch_count_analysis.counts import epoch_counts
+from epoch_count_analysis.counts import epoch_counts, epoch_usage
 from epoch_count_analysis.correlations import analyze_correlations
 from epoch_count_analysis.group import analyze_group
 from epoch_count_analysis.plots import plot_correlations, plot_snr
@@ -101,6 +101,8 @@ def run(subjects=SUBJECTS, output_root=SAVE_DIR, settings=SETTINGS, plots_only=F
             else:
                 correlations = analyze_correlations(group_data[center], settings)
                 correlations.to_csv(folder / "correlations.csv", index=False)
+                epoch_usage(group_data[center], settings, sorted(correlations.n.unique())).to_csv(
+                    folder / "epoch_usage.csv", index=False)
             plot_correlations(correlations, folder, settings)
         except (FileNotFoundError, ValueError, RuntimeError) as error:
             errors.append(f"Корреляции, center {center}: {error}")
