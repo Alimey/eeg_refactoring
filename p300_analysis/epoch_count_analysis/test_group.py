@@ -133,6 +133,11 @@ class GroupSNRTests(unittest.TestCase):
                     self.assertTrue((capped_usage.used_epochs == 20).all())
                     for field in ('amp', 'lat', 'neg_amp', 'neg_lat'):
                         self.assertTrue((folder / f'correlation_{field}_by_epochs.png').is_file())
+                        self.assertTrue((folder / f'correlation_loss_{field}_by_epochs.png').is_file())
+                    losses = pd.read_csv(folder / 'correlation_losses.csv')
+                    self.assertTrue((losses.reference_n == 200).all())
+                    self.assertTrue((losses.loss_kind == 'relative_strength_loss').all())
+                    self.assertTrue((losses.pearson_loss_status == 'missing_reference').all())
                 with patch.object(app, "person_process", side_effect=AssertionError("BDF must not be read")):
                     _, errors = app.run(subjects, root, settings, plots_only=True)
                     self.assertEqual(errors, [])

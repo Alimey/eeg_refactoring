@@ -10,6 +10,7 @@ from config import CONTRASTS, DIRECTIONS
 from epoch_count_analysis.analysis import METHOD
 from epoch_count_analysis.correlations import CORRELATION_METHOD, FIELDS
 from epoch_count_analysis.sampling import EPOCH_POLICY, requested_grid
+from epoch_count_analysis.losses import LOSS_METHOD
 
 
 def epoch_ticks(values, settings):
@@ -83,36 +84,53 @@ def plot_snr(summary, folder, settings, group=False):
     return path
 
 
-def plot_correlations(summary, folder, settings):
-    if summary.empty or 'method' not in summary or set(summary.method) != {CORRELATION_METHOD}:
+def plot_correlations(summary, folder, settings, loss=False):
+    method = LOSS_METHOD if loss else CORRELATION_METHOD
+    if summary.empty or 'method' not in summary or set(summary.method) != {method}:
         raise ValueError('Нужна таблица корреляций: запустите анализ без --plots-only')
     titles = {'amp': 'P100 amplitude', 'lat': 'P100 latency',
               'neg_amp': 'Post-P100 negative amplitude', 'neg_lat': 'Post-P100 negative latency'}
     curves = [('pearson', 'Pearson r', '#31688e'), ('spearman', 'Spearman ρ', '#8754a2')]
     first = summary.iloc[0]
+    reference_n = int(first.reference_n) if loss else None
+    loss_labels = {'absolute_difference': f'Absolute deviation from N = {reference_n}',
+                   'strength_loss': f'Loss of correlation strength vs N = {reference_n}',
+                   'relative_strength_loss': f'Loss of correlation strength vs N = {reference_n} (%)'}
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     paths = []
     for field in FIELDS:
-        fig, axes = plt.subplots(2, 3, figsize=(12, 7.4), sharex=True, sharey=True)
+        fig, axes = plt.subplots(2, 3, figsize=(12, 7.4), sharex=True, sharey=not loss)
         fig.subplots_adjust(left=.08, right=.98, bottom=.13, top=.86, hspace=.3, wspace=.15)
         for index, (axis, direction) in enumerate(zip(axes.flat, [*DIRECTIONS, 'all'])):
             cell = summary[(summary.field == field) & (summary.direction == direction)]
             cell = _requested_rows(cell, settings)
             for name, _, color in curves:
-                axis.plot(cell.n, cell[f'{name}_median'], color=color, ms=3.5, lw=1.5,
+                axis.plot(cell.n, cell[f'{name}_loss' if loss else f'{name}_median'],
+                          color=color, ms=3.5, lw=1.5,
                           marker='o' if name == 'pearson' else 's',
                           linestyle='-' if name == 'pearson' else '--')
-                axis.fill_between(cell.n.to_numpy(), cell[f'{name}_q05'].to_numpy(),
-                                  cell[f'{name}_q95'].to_numpy(), color=color, alpha=.12)
+                if not loss:
+                    axis.fill_between(cell.n.to_numpy(), cell[f'{name}_q05'].to_numpy(),
+                                      cell[f'{name}_q95'].to_numpy(), color=color, alpha=.12)
+            if loss and cell[['pearson_loss', 'spearman_loss']].isna().all().all():
+                missing = cell[['pearson_loss_status', 'spearman_loss_status']].eq('missing_reference').any().any()
+                message = f'No estimate at N = {reference_n}' if missing else 'Loss undefined for this reference'
+                axis.text(.5, .5, message, transform=axis.transAxes, ha='center', va='center',
+                          fontsize=9, color='#777777',
+                          bbox={'facecolor': 'white', 'edgecolor': 'none', 'pad': 3})
             axis.set_title('All directions pooled' if direction == 'all' else f'Direction {direction}',
                            loc='left', fontsize=11)
             axis.axhline(0, lw=.7, color='#999999', zorder=0)
             axis.grid(axis='y', linewidth=.6, alpha=.25)
             axis.spines[['top', 'right']].set_visible(False)
             axis.tick_params(labelsize=9, labelbottom=index >= 3 or index == 2)
-            axis.set_ylim(-1.05, 1.05)
+            if not loss:
+                axis.set_ylim(-1.05, 1.05)
             axis.set_xticks(epoch_ticks(cell.n, settings))
+        if loss and first.loss_kind == 'absolute_difference':
+            for axis in list(axes.flat)[:-1]:
+                axis.set_ylim(bottom=0)
         legend = axes.flat[-1]
         legend.axis('off')
         legend.legend(handles=[Line2D([], [], color=color, lw=1.5, label=label,
@@ -120,13 +138,17 @@ def plot_correlations(summary, folder, settings):
                                       linestyle='-' if name == 'pearson' else '--')
                                for name, label, color in curves], loc='upper left', frameon=False,
                       bbox_to_anchor=(.05, .85))
-        legend.text(.08, .58, 'Line: median\nShading: 5th–95th percentiles\nof random epoch subsets\nUsed: min(N, available epochs)',
+        note = (f'Reference: N = {reference_n}\nLoss calculated from median\ncorrelation coefficients\nUsed: min(N, available epochs)\nPanel-specific y scales'
+                if loss else 'Line: median\nShading: 5th–95th percentiles\nof random epoch subsets\nUsed: min(N, available epochs)')
+        legend.text(.08, .58, note,
                     transform=legend.transAxes, va='top', fontsize=9, color='#666666', linespacing=1.6)
-        fig.suptitle(f'{titles[field]} — center {int(first.center)} — {int(first.n_subjects)} participants',
+        title = f'{titles[field]} — center {int(first.center)} — {int(first.n_subjects)} participants'
+        fig.suptitle(f'{title} — loss vs N = {reference_n}' if loss else title,
                      fontsize=13)
         fig.supxlabel('Requested epochs per participant per condition', fontsize=11, y=.035)
-        fig.supylabel('Correlation coefficient', fontsize=11, x=.015)
-        path = folder / f'correlation_{field}_by_epochs.png'
+        fig.supylabel(loss_labels[first.loss_kind] if loss else 'Correlation coefficient', fontsize=11, x=.015)
+        prefix = 'correlation_loss' if loss else 'correlation'
+        path = folder / f'{prefix}_{field}_by_epochs.png'
         fig.savefig(path, dpi=settings.dpi)
         plt.close(fig)
         paths.append(path)

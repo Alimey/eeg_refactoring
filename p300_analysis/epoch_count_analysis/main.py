@@ -18,6 +18,7 @@ from epoch_count_analysis.analysis import analyze
 from epoch_count_analysis.counts import epoch_counts, epoch_usage
 from epoch_count_analysis.correlations import analyze_correlations
 from epoch_count_analysis.group import analyze_group
+from epoch_count_analysis.losses import correlation_losses
 from epoch_count_analysis.plots import plot_correlations, plot_snr
 from epoch_count_analysis.settings import SETTINGS, SUBJECTS
 
@@ -104,6 +105,13 @@ def run(subjects=SUBJECTS, output_root=SAVE_DIR, settings=SETTINGS, plots_only=F
                 epoch_usage(group_data[center], settings, sorted(correlations.n.unique())).to_csv(
                     folder / "epoch_usage.csv", index=False)
             plot_correlations(correlations, folder, settings)
+            losses = correlation_losses(correlations)
+            losses.to_csv(folder / 'correlation_losses.csv', index=False)
+            if not losses.empty:
+                plot_correlations(losses, folder, settings, loss=True)
+                missing = losses[losses.pearson_loss_status == 'missing_reference'].direction.unique()
+                if len(missing):
+                    print(f"Потери, центр {center}: нет эталона N=200 для {', '.join(missing)}", flush=True)
         except (FileNotFoundError, ValueError, RuntimeError) as error:
             errors.append(f"Корреляции, center {center}: {error}")
             print(f"ОШИБКА: {errors[-1]}", flush=True)
