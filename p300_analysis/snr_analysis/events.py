@@ -55,33 +55,3 @@ def make_pairs(epochs, json_events):
     columns = ["pair_id", "ref_epoch", "test_epoch", "direction", "dE_nominal",
                "start_ms", "end_ms", "segment"]
     return pd.DataFrame(pairs, columns=columns).sort_values("start_ms").reset_index(drop=True), pd.DataFrame(audit)
-
-
-def split_temporally(pairs, tmin, tmax, guard_seconds):
-    """Два взаимных early/late разбиения с удалением близких обучающих пар."""
-    early, late = [], []
-    for _, cell in pairs.groupby(["direction", "dE_nominal"], sort=True):
-        indices = cell.sort_values("start_ms").index.to_numpy()
-        middle = len(indices) // 2
-        early.extend(indices[:middle])
-        late.extend(indices[middle:])
-    splits = []
-    for name, train, test in (("early_to_late", early, late), ("late_to_early", late, early)):
-        train = pairs.loc[train].copy()
-        test = pairs.loc[test].copy()
-        if train.empty or test.empty:
-            splits.append((name, train.iloc[:0], test))
-            continue
-        starts = test.start_ms.to_numpy() / 1000. + tmin
-        ends = test.end_ms.to_numpy() / 1000. + tmax
-        train_start = train.start_ms.to_numpy() / 1000. + tmin
-        train_end = train.end_ms.to_numpy() / 1000. + tmax
-        # Проверяется зазор между полными интервалами пар, включая края эпох.
-        close = ((train_end[:, None] + guard_seconds >= starts)
-                 & (train_start[:, None] - guard_seconds <= ends)).any(axis=1)
-        splits.append((name, train.loc[~close], test))
-    return splits
-
-
-def epoch_indices(pairs):
-    return np.sort(pairs[["ref_epoch", "test_epoch"]].to_numpy(dtype=int).ravel())
