@@ -2,7 +2,6 @@
 
 import argparse
 from dataclasses import replace
-import json
 from pathlib import Path
 import sys
 
@@ -12,11 +11,10 @@ import matplotlib
 matplotlib.use("Agg")
 import pandas as pd
 
-from config import BASE_DATA_DIR, DATA_FOLDERS_DICT, FILE_NAMES, SAVE_DIR
+from config import DATA_FOLDERS_DICT, SAVE_DIR
 from contrasts import load_subject_contrasts
 from data_loading import person_process
 from snr_analysis.analysis import analyze
-from snr_analysis.events import make_pairs
 from snr_analysis.plots import plot_subject
 from snr_analysis.settings import SETTINGS, SUBJECTS
 
@@ -27,12 +25,8 @@ def analyze_subject(center, person_index, output_root, settings):
     contrasts = load_subject_contrasts(center, recording)
     print(f"\n=== SNR: center {center} / {recording} ===", flush=True)
     print("  Загрузка и предобработка записи", flush=True)
-    epochs = person_process(center, recording, include_event_details=True)
-    json_path = BASE_DATA_DIR / f"center_{center}" / recording / FILE_NAMES["timestamps"]
-    pairs, _ = make_pairs(epochs, json.loads(json_path.read_text(encoding="utf-8")))
-    if pairs.empty:
-        raise ValueError("Нет полных Reference–Test пар")
-    summary = analyze(epochs, pairs, center, person_index, recording, contrasts, settings)
+    epochs = person_process(center, recording)
+    summary = analyze(epochs, center, person_index, recording, contrasts, settings)
     folder.mkdir(parents=True, exist_ok=True)
     summary.to_csv(folder / "summary.csv", index=False)
     plot_subject(summary, folder, settings)

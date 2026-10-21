@@ -7,13 +7,12 @@ from matplotlib.lines import Line2D
 import numpy as np
 
 from config import CONTRASTS, DIRECTIONS
+from snr_analysis.analysis import METHOD
 
 
 def plot_subject(summary, folder, settings):
-    # Поддержка таблиц предыдущей версии для --plots-only.
-    if "stage" in summary:
-        summary = summary[(summary.stage == "fixed_filter") & (summary.sampling == "random")
-                          & (summary.noise_split == "random_pairs")]
+    if "method" not in summary or set(summary.method) != {METHOD}:
+        raise ValueError("Таблица рассчитана старым методом SNR. Запустите анализ без --plots-only")
     if summary.empty:
         raise ValueError("В таблице нет индивидуальных оценок SNR")
     colors = dict(zip(CONTRASTS, plt.get_cmap("viridis")(np.linspace(.1, .85, len(CONTRASTS)))))
@@ -46,7 +45,7 @@ def plot_subject(summary, folder, settings):
                for nominal, cell in summary.groupby("dE_nominal")]
     fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(.5, .005),
                ncol=5, frameon=False, fontsize=9)
-    fig.text(.5, .075, "Shading: 5–95% of random subsets and splits", ha="center", fontsize=8, color="#666")
+    fig.text(.5, .075, "Shading: 5–95% of random subsets", ha="center", fontsize=8, color="#666")
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "snr_by_direction.png"
