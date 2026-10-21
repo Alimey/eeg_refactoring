@@ -22,7 +22,7 @@ def plot_snr(summary, folder, settings, group=False):
     fig.subplots_adjust(left=.09, right=.98, bottom=.17, top=.88, hspace=.32, wspace=.2)
     first = summary.iloc[0]
     title = (f"Group ERP — center {int(first.center)} — {int(first.n_subjects)} participants"
-             if group else f"{first.recording} — center {int(first.center)}")
+             if group else f"Испытуемый от {first.recording} — center {int(first.center)}")
     fig.suptitle(title, fontsize=13)
     plotted_ns = set()
     for index, (axis, direction) in enumerate(zip(axes.flat, DIRECTIONS)):
