@@ -1,0 +1,109 @@
+"""Индивидуальный и групповой SNR: четыре направления, цвет по dE."""
+
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+import numpy as np
+
+from config import CONTRASTS, DIRECTIONS
+from epoch_count_analysis.analysis import METHOD
+from epoch_count_analysis.correlations import CORRELATION_METHOD, FIELDS
+
+
+def plot_snr(summary, folder, settings, group=False):
+    if "method" not in summary or set(summary.method) != {METHOD}:
+        raise ValueError("Таблица рассчитана старым методом SNR. Запустите анализ без --plots-only")
+    if summary.empty:
+        raise ValueError("В таблице нет оценок SNR")
+    if group and ("scope" not in summary or set(summary.scope) != {"group_erp"}):
+        raise ValueError("Нужна таблица SNR группового ERP, рассчитанного из эпох")
+    colors = dict(zip(CONTRASTS, plt.get_cmap("viridis")(np.linspace(.1, .85, len(CONTRASTS)))))
+    fig, axes = plt.subplots(2, 2, figsize=(11, 8), sharex=True, sharey=True)
+    fig.subplots_adjust(left=.09, right=.98, bottom=.17, top=.88, hspace=.32, wspace=.2)
+    first = summary.iloc[0]
+    title = (f"Group ERP — center {int(first.center)} — {int(first.n_subjects)} participants"
+             if group else f"Испытуемый от {first.recording} — center {int(first.center)}")
+    fig.suptitle(title, fontsize=13)
+    plotted_ns = set()
+    for index, (axis, direction) in enumerate(zip(axes.flat, DIRECTIONS)):
+        for nominal, cell in summary[summary.direction == direction].groupby("dE_nominal"):
+            cell = cell[cell.n.isin(settings.n_values)].sort_values("n")
+            if cell.empty:
+                continue
+            plotted_ns.update(cell.n)
+            axis.plot(cell.n, cell.snr_db_median, "o-", ms=4, lw=1.5, color=colors[nominal])
+            axis.fill_between(cell.n.to_numpy(), cell.snr_db_q05.to_numpy(),
+                              cell.snr_db_q95.to_numpy(), color=colors[nominal], alpha=.1)
+        axis.set_title(f"Direction {direction}", loc="left", fontsize=11)
+        axis.grid(axis="y", linewidth=.6, alpha=.25)
+        axis.spines[["top", "right"]].set_visible(False)
+        axis.tick_params(labelsize=9)
+        if index % 2 == 0:
+            axis.set_ylabel("SNR (dB)")
+        if index >= 2:
+            axis.set_xlabel("Epochs per participant per condition" if group else "Averaged epochs per condition")
+    if plotted_ns:
+        axes[0, 0].set_xticks(sorted(plotted_ns))
+    handles = [Line2D([], [], color=colors[nominal], lw=2,
+                      label=f"ΔE = {cell.dE.mean():.1f}")
+               for nominal, cell in summary.groupby("dE_nominal")]
+    fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(.5, .005),
+               ncol=5, frameon=False, fontsize=9)
+    fig.text(.5, .075, "Shading: 5–95% of random subsets", ha="center", fontsize=8, color="#666")
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / ("group_snr_by_direction.png" if group else "snr_by_direction.png")
+    fig.savefig(path, dpi=settings.dpi)
+    plt.close(fig)
+    return path
+
+
+def plot_correlations(summary, folder, settings):
+    if summary.empty or 'method' not in summary or set(summary.method) != {CORRELATION_METHOD}:
+        raise ValueError('Нужна таблица корреляций: запустите анализ без --plots-only')
+    titles = {'amp': 'P100 amplitude', 'lat': 'P100 latency',
+              'neg_amp': 'Post-P100 negative amplitude', 'neg_lat': 'Post-P100 negative latency'}
+    curves = [('pearson', 'Pearson r', '#31688e'), ('spearman', 'Spearman ρ', '#8754a2')]
+    first = summary.iloc[0]
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for field in FIELDS:
+        fig, axes = plt.subplots(2, 3, figsize=(12, 7.4), sharex=True, sharey=True)
+        fig.subplots_adjust(left=.08, right=.98, bottom=.13, top=.86, hspace=.3, wspace=.15)
+        for index, (axis, direction) in enumerate(zip(axes.flat, [*DIRECTIONS, 'all'])):
+            cell = summary[(summary.field == field) & (summary.direction == direction)]
+            cell = cell[cell.n.isin(settings.n_values)].sort_values('n')
+            for name, _, color in curves:
+                axis.plot(cell.n, cell[f'{name}_median'], color=color, ms=3.5, lw=1.5,
+                          marker='o' if name == 'pearson' else 's',
+                          linestyle='-' if name == 'pearson' else '--')
+                axis.fill_between(cell.n.to_numpy(), cell[f'{name}_q05'].to_numpy(),
+                                  cell[f'{name}_q95'].to_numpy(), color=color, alpha=.12)
+            axis.set_title('All directions pooled' if direction == 'all' else f'Direction {direction}',
+                           loc='left', fontsize=11)
+            axis.axhline(0, lw=.7, color='#999999', zorder=0)
+            axis.grid(axis='y', linewidth=.6, alpha=.25)
+            axis.spines[['top', 'right']].set_visible(False)
+            axis.tick_params(labelsize=9, labelbottom=index >= 3 or index == 2)
+            axis.set_ylim(-1.05, 1.05)
+            axis.set_xticks(sorted(summary.loc[summary.n.isin(settings.n_values), 'n'].unique()))
+        legend = axes.flat[-1]
+        legend.axis('off')
+        legend.legend(handles=[Line2D([], [], color=color, lw=1.5, label=label,
+                                      marker='o' if name == 'pearson' else 's',
+                                      linestyle='-' if name == 'pearson' else '--')
+                               for name, label, color in curves], loc='upper left', frameon=False,
+                      bbox_to_anchor=(.05, .85))
+        legend.text(.08, .43, 'Line: median\nShading: 5th–95th percentiles\nof random epoch subsets',
+                    transform=legend.transAxes, fontsize=9, color='#666666', linespacing=1.6)
+        fig.suptitle(f'{titles[field]} — center {int(first.center)} — {int(first.n_subjects)} participants',
+                     fontsize=13)
+        fig.supxlabel('Epochs per participant per condition', fontsize=11, y=.035)
+        fig.supylabel('Correlation coefficient', fontsize=11, x=.015)
+        path = folder / f'correlation_{field}_by_epochs.png'
+        fig.savefig(path, dpi=settings.dpi)
+        plt.close(fig)
+        paths.append(path)
+    return paths

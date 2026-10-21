@@ -1,4 +1,4 @@
-"""SNR усреднённых N эпох: мощность ответа относительно предстимульного фона."""
+"""Усреднение N эпох, SNR и показатели VEP для групповых корреляций."""
 
 import hashlib
 
@@ -8,6 +8,7 @@ import pandas as pd
 
 from config import CONTRASTS, DEFAULT_COMPONENT, DIRECTIONS, SUBJECT_COMPONENTS
 from xdawn import fit_xdawn
+from epoch_count_analysis.correlations import extract_peak_samples, prepare_peak_windows
 
 
 def as_db(values):
@@ -79,22 +80,37 @@ def analyze(epochs, center, person_index, recording, contrasts, settings):
     if not np.isfinite(norm) or norm == 0:
         raise ValueError("Некорректные веса xDAWN")
     projected = np.einsum("c,nct->nt", selected / norm, epochs.get_data())
-    rows, signals = [], {}
+    rows, signals, peak_samples = [], {}, {}
+    peak_error = None
+    try:
+        windows = prepare_peak_windows(projected.mean(axis=0) * norm * 1e6,
+                                       times, (center, person_index))
+    except RuntimeError as error:
+        windows, peak_error = None, str(error)
     metadata = epochs.metadata.reset_index(drop=True)
     cells = list(metadata.groupby(["direction", "dE"], sort=True))
     for number, ((direction, nominal), cell) in enumerate(cells, 1):
         if direction not in DIRECTIONS or nominal not in CONTRASTS:
             continue
-        print(f"  SNR {number}/{len(cells)}: {direction}, метка dE={nominal:g}", flush=True)
+        print(f"  Усреднение и пики {number}/{len(cells)}: {direction}, метка dE={nominal:g}", flush=True)
         digest = hashlib.sha256(f"{center}/{recording}/{direction}/{nominal:g}".encode()).digest()
         seed = np.random.SeedSequence([settings.seed, *np.frombuffer(digest[:16], dtype="<u4").tolist()])
         signals[(direction, nominal)] = projected[cell.index.to_numpy()]
-        for row in estimate_curve(signals[(direction, nominal)], times, settings, np.random.default_rng(seed)):
+        key = direction, nominal
+        ns = sorted({n for n in settings.n_values if n <= len(signals[key])})
+        peak_samples[key] = {}
+        if not ns:
+            continue
+        for n, average in sample_averages(signals[key], ns, settings, np.random.default_rng(seed)):
+            row = {"n": n, "available_epochs": len(signals[key]), **summarize_snr(average, times, settings)}
+            if windows is not None:
+                peak_samples[key][n] = extract_peak_samples(average * norm * 1e6, times, windows)
             rows.append({"center": center, "recording": recording, "component": component,
                          "direction": direction, "dE_nominal": nominal,
                          "dE": contrasts[(direction, nominal)], **row})
     if not rows:
         raise ValueError("Недостаточно эпох для заданных N; уменьшите n_values в settings.py")
     data = {"center": center, "recording": recording, "times": times, "signals": signals,
-            "contrasts": contrasts, "mean_erp": projected.mean(axis=0)}
+            "contrasts": contrasts, "mean_erp": projected.mean(axis=0),
+            "peak_samples": peak_samples, "peak_error": peak_error}
     return pd.DataFrame(rows), data

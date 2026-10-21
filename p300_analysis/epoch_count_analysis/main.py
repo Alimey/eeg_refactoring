@@ -1,4 +1,4 @@
-"""SNR индивидуальных и групповых ERP от числа эпох на человека."""
+"""SNR и корреляции показателей VEP от числа эпох на человека."""
 
 import argparse
 from dataclasses import replace
@@ -14,18 +14,19 @@ import pandas as pd
 from config import DATA_FOLDERS_DICT, SAVE_DIR
 from contrasts import load_subject_contrasts
 from data_loading import person_process
-from snr_analysis.analysis import analyze
-from snr_analysis.counts import epoch_counts
-from snr_analysis.group import analyze_group
-from snr_analysis.plots import plot_snr
-from snr_analysis.settings import SETTINGS, SUBJECTS
+from epoch_count_analysis.analysis import analyze
+from epoch_count_analysis.counts import epoch_counts
+from epoch_count_analysis.correlations import analyze_correlations
+from epoch_count_analysis.group import analyze_group
+from epoch_count_analysis.plots import plot_correlations, plot_snr
+from epoch_count_analysis.settings import SETTINGS, SUBJECTS
 
 
 def analyze_subject(center, person_index, output_root, settings):
     recording = DATA_FOLDERS_DICT[center][person_index]
-    folder = Path(output_root) / f"{center}_center" / "snr" / recording
+    folder = Path(output_root) / f"{center}_center" / "epoch_count" / recording
     contrasts = load_subject_contrasts(center, recording)
-    print(f"\n=== SNR: center {center} / {recording} ===", flush=True)
+    print(f"\n=== Число эпох: center {center} / {recording} ===", flush=True)
     print("  Загрузка и предобработка записи", flush=True)
     epochs = person_process(center, recording)
     summary, data = analyze(epochs, center, person_index, recording, contrasts, settings)
@@ -45,7 +46,7 @@ def run(subjects=SUBJECTS, output_root=SAVE_DIR, settings=SETTINGS, plots_only=F
         recording = DATA_FOLDERS_DICT[center][person_index]
         try:
             if plots_only:
-                folder = Path(output_root) / f"{center}_center" / "snr" / recording
+                folder = Path(output_root) / f"{center}_center" / "epoch_count" / recording
                 summary = pd.read_csv(folder / "summary.csv")
                 plot_snr(summary, folder, settings)
                 print(f"График обновлён: {folder}", flush=True)
@@ -58,7 +59,7 @@ def run(subjects=SUBJECTS, output_root=SAVE_DIR, settings=SETTINGS, plots_only=F
             errors.append(f"center {center} / {recording}: {error}")
             print(f"ОШИБКА: {errors[-1]}", flush=True)
     for center in sorted({c for c, _ in subjects}):
-        folder = Path(output_root) / f"{center}_center" / "snr"
+        folder = Path(output_root) / f"{center}_center" / "epoch_count"
         counts = [record["epoch_counts"] for record in group_data.get(center, []) if "epoch_counts" in record]
         if counts:
             folder.mkdir(parents=True, exist_ok=True)
@@ -88,6 +89,22 @@ def run(subjects=SUBJECTS, output_root=SAVE_DIR, settings=SETTINGS, plots_only=F
         except (FileNotFoundError, ValueError, RuntimeError) as error:
             errors.append(f"Групповой ERP, center {center}: {error}")
             print(f"ОШИБКА: {errors[-1]}", flush=True)
+        try:
+            if plots_only:
+                path = folder / "correlations.csv"
+                if not path.is_file():
+                    raise ValueError("Нет correlations.csv: для корреляций нужен запуск без --plots-only")
+                correlations = pd.read_csv(path)
+                expected = {DATA_FOLDERS_DICT[c][i] for c, i in subjects if c == center}
+                if any(set(names.split(";")) != expected for names in correlations.recordings):
+                    raise ValueError("Состав сохранённой группы отличается: запустите анализ без --plots-only")
+            else:
+                correlations = analyze_correlations(group_data[center], settings)
+                correlations.to_csv(folder / "correlations.csv", index=False)
+            plot_correlations(correlations, folder, settings)
+        except (FileNotFoundError, ValueError, RuntimeError) as error:
+            errors.append(f"Корреляции, center {center}: {error}")
+            print(f"ОШИБКА: {errors[-1]}", flush=True)
     return summaries, errors
 
 
@@ -109,7 +126,7 @@ def count_only(subjects, output_root, settings):
     for center in sorted({c for c, _ in subjects}):
         frames = [table for table in tables if int(table.center.iloc[0]) == center]
         if frames:
-            folder = Path(output_root) / f"{center}_center" / "snr"
+            folder = Path(output_root) / f"{center}_center" / "epoch_count"
             folder.mkdir(parents=True, exist_ok=True)
             pd.concat(frames, ignore_index=True).to_csv(folder / "epoch_counts.csv", index=False)
             print(f"Таблица: {folder / 'epoch_counts.csv'}", flush=True)
@@ -121,7 +138,7 @@ def main():
     parser.add_argument("--center", type=int, choices=sorted(DATA_FOLDERS_DICT))
     parser.add_argument("--repeats", type=int, default=SETTINGS.repeats)
     parser.add_argument("--output-dir", type=Path, default=Path(SAVE_DIR))
-    parser.add_argument("--plots-only", action="store_true", help="Обновить графики из готовых summary.csv")
+    parser.add_argument("--plots-only", action="store_true", help="Обновить графики из готовых CSV")
     parser.add_argument("--counts-only", action="store_true", help="Только подсчитать эпохи, без xDAWN и SNR")
     args = parser.parse_args()
     subjects = SUBJECTS if args.center is None else [

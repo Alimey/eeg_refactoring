@@ -14,9 +14,9 @@ import numpy as np
 import pandas as pd
 
 from config import CONTRASTS, DIRECTIONS
-from snr_analysis.group import analyze_group
-from snr_analysis.settings import Settings
-from snr_analysis.test_snr import synthetic_epochs
+from epoch_count_analysis.group import analyze_group
+from epoch_count_analysis.settings import Settings
+from epoch_count_analysis.test_snr import synthetic_epochs
 
 
 def two_records():
@@ -32,7 +32,7 @@ def two_records():
 class GroupSNRTests(unittest.TestCase):
     def test_snr_of_group_erp_not_mean_of_individual_snr(self):
         settings = Settings(n_values=(1, 3, 5), repeats=5, signal_window_ms=(60., 100.))
-        with patch("snr_analysis.group.detect_subject_peak_pair", side_effect=[(1., 100, 170), (-1., 100, 170)]), contextlib.redirect_stdout(io.StringIO()):
+        with patch("epoch_count_analysis.group.detect_subject_peak_pair", side_effect=[(1., 100, 170), (-1., 100, 170)]), contextlib.redirect_stdout(io.StringIO()):
             summary = analyze_group(two_records(), settings)
         self.assertEqual(summary.n.tolist(), [1, 3])
         self.assertEqual(summary.total_epochs.tolist(), [2, 6])
@@ -45,7 +45,7 @@ class GroupSNRTests(unittest.TestCase):
     def test_missing_condition_never_removes_one_person_from_curve(self):
         records = two_records()
         records[1]["signals"] = {}
-        with patch("snr_analysis.group.detect_subject_peak_pair", return_value=(1., 100, 170)), contextlib.redirect_stdout(io.StringIO()):
+        with patch("epoch_count_analysis.group.detect_subject_peak_pair", return_value=(1., 100, 170)), contextlib.redirect_stdout(io.StringIO()):
             summary = analyze_group(records, Settings(n_values=(1,)))
         self.assertTrue(summary.empty)
 
@@ -56,11 +56,11 @@ class GroupSNRTests(unittest.TestCase):
             analyze_group(records, Settings())
         records[1]["center"] = 0
         records[1]["times"][-1] += 1
-        with patch("snr_analysis.group.detect_subject_peak_pair", return_value=(1., 100, 170)), self.assertRaisesRegex(ValueError, "временная сетка"):
+        with patch("epoch_count_analysis.group.detect_subject_peak_pair", return_value=(1., 100, 170)), self.assertRaisesRegex(ValueError, "временная сетка"):
             analyze_group(records, Settings())
 
     def test_filter_gain_does_not_change_persons_weight_in_group_erp(self):
-        import snr_analysis.analysis as analysis
+        import epoch_count_analysis.analysis as analysis
         epochs = synthetic_epochs()
         contrasts = {(d, c): 2.8 for d in DIRECTIONS for c in CONTRASTS}
         settings = Settings(n_values=(40,), repeats=1)
@@ -76,7 +76,7 @@ class GroupSNRTests(unittest.TestCase):
             np.testing.assert_allclose(prepared[0]["signals"][key], prepared[1]["signals"][key])
 
     def test_failed_person_prevents_group_computation_for_smaller_cohort(self):
-        import snr_analysis.main as app
+        import epoch_count_analysis.main as app
         frame = pd.DataFrame({"n": [20]})
         records = two_records()
         with tempfile.TemporaryDirectory() as directory, patch.object(
@@ -87,8 +87,8 @@ class GroupSNRTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
 
     def test_end_to_end_group_uses_one_fit_per_person_and_replots_without_eeg(self):
-        import snr_analysis.analysis as analysis
-        import snr_analysis.main as app
+        import epoch_count_analysis.analysis as analysis
+        import epoch_count_analysis.main as app
         epochs = synthetic_epochs()
         contrasts = {(d, c): 1.41 * c ** .63 for d in DIRECTIONS for c in CONTRASTS}
         settings = Settings(n_values=(20, 40), repeats=5, dpi=70)
@@ -104,11 +104,19 @@ class GroupSNRTests(unittest.TestCase):
                 self.assertEqual(errors, [])
                 self.assertEqual(fits.call_count, 4)
                 for center in (0, 1):
-                    folder = root / f"{center}_center" / "snr"
+                    folder = root / f"{center}_center" / "epoch_count"
                     group = pd.read_csv(folder / "group_summary.csv")
                     self.assertEqual(set(group.n_subjects), {2})
                     np.testing.assert_equal(group.total_epochs.to_numpy(), group.n.to_numpy() * 2)
                     self.assertTrue((folder / "group_snr_by_direction.png").is_file())
+                    correlations = pd.read_csv(folder / "correlations.csv")
+                    self.assertEqual(set(correlations.n), {20, 40})
+                    self.assertEqual(set(correlations.field), {'amp', 'lat', 'neg_amp', 'neg_lat'})
+                    self.assertEqual(set(correlations.direction), {*DIRECTIONS, 'all'})
+                    self.assertTrue((correlations.n_subjects == 2).all())
+                    self.assertTrue((correlations.point_count_max <= 10).all())
+                    for field in ('amp', 'lat', 'neg_amp', 'neg_lat'):
+                        self.assertTrue((folder / f'correlation_{field}_by_epochs.png').is_file())
                 with patch.object(app, "person_process", side_effect=AssertionError("BDF must not be read")):
                     _, errors = app.run(subjects, root, settings, plots_only=True)
                     self.assertEqual(errors, [])

@@ -13,9 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 import pandas as pd
 
-from snr_analysis.counts import epoch_counts
-from snr_analysis.settings import Settings
-from snr_analysis.test_snr import synthetic_epochs
+from epoch_count_analysis.counts import epoch_counts
+from epoch_count_analysis.settings import Settings
+from epoch_count_analysis.test_snr import synthetic_epochs
 
 
 class EpochCountsTests(unittest.TestCase):
@@ -38,18 +38,18 @@ class EpochCountsTests(unittest.TestCase):
         self.assertEqual(table.available_epochs.sum(), len(epochs) - 2)
 
     def test_counts_only_does_not_fit_xdawn_or_overwrite_snr(self):
-        import snr_analysis.main as app
+        import epoch_count_analysis.main as app
         epochs = synthetic_epochs()
         with tempfile.TemporaryDirectory() as directory:
-            folder = Path(directory) / "1_center" / "snr"
+            folder = Path(directory) / "1_center" / "epoch_count"
             folder.mkdir(parents=True)
             previous = folder / "group_summary.csv"
             previous.write_text("previous result")
-            with patch.object(sys, "argv", ["snr", "--center", "1", "--counts-only", "--output-dir", directory]), patch.object(
+            with patch.object(sys, "argv", ["epoch_count", "--center", "1", "--counts-only", "--output-dir", directory]), patch.object(
                     app, "DATA_FOLDERS_DICT", {1: ["A", "B"]}), patch.object(
                     app, "person_process", side_effect=lambda *args: epochs.copy()) as loader, patch.object(
                     app, "run", side_effect=AssertionError("SNR must not be calculated")), patch(
-                    "snr_analysis.analysis.fit_xdawn", side_effect=AssertionError("xDAWN must not be fitted")), contextlib.redirect_stdout(io.StringIO()):
+                    "epoch_count_analysis.analysis.fit_xdawn", side_effect=AssertionError("xDAWN must not be fitted")), contextlib.redirect_stdout(io.StringIO()):
                 app.main()
             self.assertEqual(loader.call_count, 2)
             table = pd.read_csv(folder / "epoch_counts.csv")

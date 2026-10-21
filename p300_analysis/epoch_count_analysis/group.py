@@ -7,7 +7,7 @@ import pandas as pd
 
 from config import CONTRASTS, DIRECTIONS
 from peaks import detect_subject_peak_pair
-from snr_analysis.analysis import sample_averages, summarize_snr
+from epoch_count_analysis.analysis import sample_averages, summarize_snr
 
 
 def analyze_group(records, settings):

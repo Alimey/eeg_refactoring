@@ -130,7 +130,7 @@ def collect_subject_results():
     return subject_results, peak_diagnostics, topo_entries
 
 
-def normalize_amplitudes(subject_results, mode):
+def normalize_amplitudes(subject_results, mode, verbose=True):
     """Раздельные положительные масштабы P100 и NEG; латентности неизменны."""
     if mode is None:
         return
@@ -148,7 +148,8 @@ def normalize_amplitudes(subject_results, mode):
         if any(scale == 0 for scale in scales.values()):
             raise ValueError("Нельзя нормировать амплитуды с нулевым масштабом")
         label = "group" if mode == "group" else group[0]["label"]
-        print(f"Нормировка {label}: P100 = {scales['amp']:.4f}, NEG = {scales['neg_amp']:.4f}")
+        if verbose:
+            print(f"Нормировка {label}: P100 = {scales['amp']:.4f}, NEG = {scales['neg_amp']:.4f}")
         for rec in group:
             for field, scale in scales.items():
                 rec[field] = {key: value / scale for key, value in rec[field].items()}

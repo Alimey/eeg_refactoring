@@ -17,8 +17,8 @@ import numpy as np
 import pandas as pd
 
 from config import CONTRASTS, DIRECTIONS
-from snr_analysis.analysis import METHOD, estimate_curve
-from snr_analysis.settings import Settings
+from epoch_count_analysis.analysis import METHOD, estimate_curve
+from epoch_count_analysis.settings import Settings
 
 
 def synthetic_epochs():
@@ -81,8 +81,8 @@ class SNRTests(unittest.TestCase):
         self.assertTrue(all(r["available_epochs"] == 99 for r in rows))
 
     def test_one_filter_two_files_per_person_and_reject_old_method(self):
-        import snr_analysis.analysis as analysis
-        import snr_analysis.main as app
+        import epoch_count_analysis.analysis as analysis
+        import epoch_count_analysis.main as app
         epochs = synthetic_epochs()
         contrasts = {(d, c): 1.41 * c ** .63 for d in DIRECTIONS for c in CONTRASTS}
         settings = Settings(n_values=(21, 40), repeats=10, dpi=70)
@@ -97,7 +97,7 @@ class SNRTests(unittest.TestCase):
                 self.assertEqual(fits.call_count, 2)
                 self.assertEqual(loader.call_args.kwargs, {})
                 for center, frame in enumerate(summaries):
-                    folder = root / f"{center}_center" / "snr" / "synthetic"
+                    folder = root / f"{center}_center" / "epoch_count" / "synthetic"
                     self.assertEqual({p.name for p in folder.iterdir()}, {"summary.csv", "snr_by_direction.png"})
                     self.assertEqual(set(frame.method), {METHOD})
                     self.assertEqual(set(frame.available_epochs), {40})
@@ -105,7 +105,7 @@ class SNRTests(unittest.TestCase):
                     _, errors = app.run([(0, 0), (1, 0)], root, settings, plots_only=True)
                     self.assertEqual(errors, [])
                     for center in (0, 1):
-                        path = root / f"{center}_center" / "snr" / "synthetic" / "summary.csv"
+                        path = root / f"{center}_center" / "epoch_count" / "synthetic" / "summary.csv"
                         pd.read_csv(path).drop(columns="method").to_csv(path, index=False)
                     _, errors = app.run([(0, 0), (1, 0)], root, settings, plots_only=True)
                     self.assertEqual(len(errors), 2)
