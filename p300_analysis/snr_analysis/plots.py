@@ -1,4 +1,4 @@
-"""Одна фигура SNR от N для каждой записи: четыре направления, цвет по dE."""
+"""Индивидуальный и групповой SNR: четыре направления, цвет по dE."""
 
 from pathlib import Path
 
@@ -10,16 +10,20 @@ from config import CONTRASTS, DIRECTIONS
 from snr_analysis.analysis import METHOD
 
 
-def plot_subject(summary, folder, settings):
+def plot_snr(summary, folder, settings, group=False):
     if "method" not in summary or set(summary.method) != {METHOD}:
         raise ValueError("Таблица рассчитана старым методом SNR. Запустите анализ без --plots-only")
     if summary.empty:
-        raise ValueError("В таблице нет индивидуальных оценок SNR")
+        raise ValueError("В таблице нет оценок SNR")
+    if group and ("scope" not in summary or set(summary.scope) != {"group_erp"}):
+        raise ValueError("Нужна таблица SNR группового ERP, рассчитанного из эпох")
     colors = dict(zip(CONTRASTS, plt.get_cmap("viridis")(np.linspace(.1, .85, len(CONTRASTS)))))
     fig, axes = plt.subplots(2, 2, figsize=(11, 8), sharex=True, sharey=True)
     fig.subplots_adjust(left=.09, right=.98, bottom=.17, top=.88, hspace=.32, wspace=.2)
     first = summary.iloc[0]
-    fig.suptitle(f"{first.recording} — center {int(first.center)}", fontsize=13)
+    title = (f"Group ERP — center {int(first.center)} — {int(first.n_subjects)} participants"
+             if group else f"{first.recording} — center {int(first.center)}")
+    fig.suptitle(title, fontsize=13)
     plotted_ns = set()
     for index, (axis, direction) in enumerate(zip(axes.flat, DIRECTIONS)):
         for nominal, cell in summary[summary.direction == direction].groupby("dE_nominal"):
@@ -37,7 +41,7 @@ def plot_subject(summary, folder, settings):
         if index % 2 == 0:
             axis.set_ylabel("SNR (dB)")
         if index >= 2:
-            axis.set_xlabel("Averaged epochs per condition")
+            axis.set_xlabel("Epochs per participant per condition" if group else "Averaged epochs per condition")
     if plotted_ns:
         axes[0, 0].set_xticks(sorted(plotted_ns))
     handles = [Line2D([], [], color=colors[nominal], lw=2,
@@ -48,7 +52,7 @@ def plot_subject(summary, folder, settings):
     fig.text(.5, .075, "Shading: 5–95% of random subsets", ha="center", fontsize=8, color="#666")
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / "snr_by_direction.png"
+    path = folder / ("group_snr_by_direction.png" if group else "snr_by_direction.png")
     fig.savefig(path, dpi=settings.dpi)
     plt.close(fig)
     return path

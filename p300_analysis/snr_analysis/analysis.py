@@ -32,31 +32,37 @@ def time_windows(times, settings):
     return response, noise
 
 
-def estimate_curve(signals, times, settings, rng):
-    """Одна строка signals — одна эпоха; SNR вычисляется после усреднения N строк."""
+def summarize_snr(average, times, settings):
+    """SNR считается в готовых ERP, по одному ERP на случайный повтор."""
     response, background = time_windows(times, settings)
-    ns = sorted({n for n in settings.n_values if n <= len(signals)})
-    if not ns:
-        return []
+    signal = np.mean(average[:, response] ** 2, axis=1)
+    noise = np.mean(average[:, background] ** 2, axis=1)
+    ratios = np.full(len(average), np.nan)
+    np.divide(signal, noise, out=ratios, where=noise > 0)
+    finite = ratios[np.isfinite(ratios)]
+    quantiles = np.quantile(finite, [.05, .5, .95]) if len(finite) else [np.nan] * 3
+    row = {"method": METHOD, "repeats": len(average), "valid_noise_fraction": len(finite) / len(average)}
+    for name, value in zip(("q05", "median", "q95"), quantiles):
+        row[f"snr_linear_{name}"] = float(value)
+        row[f"snr_db_{name}"] = as_db(value)
+    return row
+
+
+def sample_averages(signals, ns, settings, rng):
     order = np.array([rng.permutation(len(signals))[:max(ns)] for _ in range(settings.repeats)])
     sums = signals[order]
     np.cumsum(sums, axis=1, out=sums)
-    rows = []
     for n in ns:
-        average = sums[:, n - 1] / n
-        signal = np.mean(average[:, response] ** 2, axis=1)
-        noise = np.mean(average[:, background] ** 2, axis=1)
-        ratios = np.full(settings.repeats, np.nan)
-        np.divide(signal, noise, out=ratios, where=noise > 0)
-        finite = ratios[np.isfinite(ratios)]
-        quantiles = np.quantile(finite, [.05, .5, .95]) if len(finite) else [np.nan] * 3
-        row = {"method": METHOD, "n": n, "available_epochs": len(signals), "repeats": settings.repeats,
-               "valid_noise_fraction": len(finite) / settings.repeats}
-        for name, value in zip(("q05", "median", "q95"), quantiles):
-            row[f"snr_linear_{name}"] = float(value)
-            row[f"snr_db_{name}"] = as_db(value)
-        rows.append(row)
-    return rows
+        yield n, sums[:, n - 1] / n
+
+
+def estimate_curve(signals, times, settings, rng):
+    """Одна строка signals — одна эпоха; SNR вычисляется после усреднения N строк."""
+    ns = sorted({n for n in settings.n_values if n <= len(signals)})
+    if not ns:
+        return []
+    return [{"n": n, "available_epochs": len(signals), **summarize_snr(average, times, settings)}
+            for n, average in sample_averages(signals, ns, settings, rng)]
 
 
 def analyze(epochs, center, person_index, recording, contrasts, settings):
@@ -68,8 +74,12 @@ def analyze(epochs, center, person_index, recording, contrasts, settings):
     component = SUBJECT_COMPONENTS.get((center, person_index), DEFAULT_COMPONENT)
     if not 1 <= component <= len(weights):
         raise ValueError(f"Недоступная компонента xDAWN: {component}")
-    projected = np.einsum("c,nct->nt", weights[component - 1], epochs.get_data())
-    rows = []
+    selected = weights[component - 1]
+    norm = np.linalg.norm(selected)
+    if not np.isfinite(norm) or norm == 0:
+        raise ValueError("Некорректные веса xDAWN")
+    projected = np.einsum("c,nct->nt", selected / norm, epochs.get_data())
+    rows, signals = [], {}
     metadata = epochs.metadata.reset_index(drop=True)
     cells = list(metadata.groupby(["direction", "dE"], sort=True))
     for number, ((direction, nominal), cell) in enumerate(cells, 1):
@@ -78,10 +88,13 @@ def analyze(epochs, center, person_index, recording, contrasts, settings):
         print(f"  SNR {number}/{len(cells)}: {direction}, метка dE={nominal:g}", flush=True)
         digest = hashlib.sha256(f"{center}/{recording}/{direction}/{nominal:g}".encode()).digest()
         seed = np.random.SeedSequence([settings.seed, *np.frombuffer(digest[:16], dtype="<u4").tolist()])
-        for row in estimate_curve(projected[cell.index.to_numpy()], times, settings, np.random.default_rng(seed)):
+        signals[(direction, nominal)] = projected[cell.index.to_numpy()]
+        for row in estimate_curve(signals[(direction, nominal)], times, settings, np.random.default_rng(seed)):
             rows.append({"center": center, "recording": recording, "component": component,
                          "direction": direction, "dE_nominal": nominal,
                          "dE": contrasts[(direction, nominal)], **row})
     if not rows:
         raise ValueError("Недостаточно эпох для заданных N; уменьшите n_values в settings.py")
-    return pd.DataFrame(rows)
+    data = {"center": center, "recording": recording, "times": times, "signals": signals,
+            "contrasts": contrasts, "mean_erp": projected.mean(axis=0)}
+    return pd.DataFrame(rows), data

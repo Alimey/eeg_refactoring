@@ -1,4 +1,4 @@
-"""Индивидуальные графики SNR от числа усреднённых эпох."""
+"""SNR индивидуальных и групповых ERP от числа эпох на человека."""
 
 import argparse
 from dataclasses import replace
@@ -15,7 +15,8 @@ from config import DATA_FOLDERS_DICT, SAVE_DIR
 from contrasts import load_subject_contrasts
 from data_loading import person_process
 from snr_analysis.analysis import analyze
-from snr_analysis.plots import plot_subject
+from snr_analysis.group import analyze_group
+from snr_analysis.plots import plot_snr
 from snr_analysis.settings import SETTINGS, SUBJECTS
 
 
@@ -26,30 +27,60 @@ def analyze_subject(center, person_index, output_root, settings):
     print(f"\n=== SNR: center {center} / {recording} ===", flush=True)
     print("  Загрузка и предобработка записи", flush=True)
     epochs = person_process(center, recording)
-    summary = analyze(epochs, center, person_index, recording, contrasts, settings)
+    summary, data = analyze(epochs, center, person_index, recording, contrasts, settings)
     folder.mkdir(parents=True, exist_ok=True)
     summary.to_csv(folder / "summary.csv", index=False)
-    plot_subject(summary, folder, settings)
+    plot_snr(summary, folder, settings)
     print(f"  Сохранено: {folder}", flush=True)
-    return summary
+    return summary, data
 
 
 def run(subjects=SUBJECTS, output_root=SAVE_DIR, settings=SETTINGS, plots_only=False):
     settings.validate()
     summaries, errors = [], []
+    group_data, failed_centers = {}, set()
     for center, person_index in subjects:
         recording = DATA_FOLDERS_DICT[center][person_index]
         try:
             if plots_only:
                 folder = Path(output_root) / f"{center}_center" / "snr" / recording
                 summary = pd.read_csv(folder / "summary.csv")
-                plot_subject(summary, folder, settings)
+                plot_snr(summary, folder, settings)
                 print(f"График обновлён: {folder}", flush=True)
             else:
-                summary = analyze_subject(center, person_index, output_root, settings)
+                summary, data = analyze_subject(center, person_index, output_root, settings)
+                group_data.setdefault(center, []).append(data)
             summaries.append(summary)
         except (FileNotFoundError, ValueError, RuntimeError) as error:
+            failed_centers.add(center)
             errors.append(f"center {center} / {recording}: {error}")
+            print(f"ОШИБКА: {errors[-1]}", flush=True)
+    for center in sorted({c for c, _ in subjects}):
+        folder = Path(output_root) / f"{center}_center" / "snr"
+        if center in failed_centers:
+            print(f"Групповой расчёт центра {center} пропущен: не обработаны все выбранные люди", flush=True)
+            continue
+        try:
+            if plots_only:
+                path = folder / "group_summary.csv"
+                if not path.is_file():
+                    print(f"Нет {path}: для группового ERP нужен запуск без --plots-only", flush=True)
+                    continue
+                group_summary = pd.read_csv(path)
+                expected = {DATA_FOLDERS_DICT[c][i] for c, i in subjects if c == center}
+                if any(set(names.split(";")) != expected for names in group_summary.recordings):
+                    raise ValueError("Состав сохранённой группы отличается: запустите анализ без --plots-only")
+            elif len(group_data.get(center, [])) >= 2:
+                group_summary = analyze_group(group_data[center], settings)
+                if group_summary.empty:
+                    raise ValueError("Нет общих доступных N и условий для всех выбранных испытуемых")
+                group_summary.to_csv(folder / "group_summary.csv", index=False)
+            else:
+                print(f"Центр {center}: для группового ERP нужны минимум два испытуемых", flush=True)
+                continue
+            plot_snr(group_summary, folder, settings, group=True)
+        except (FileNotFoundError, ValueError, RuntimeError) as error:
+            errors.append(f"Групповой ERP, center {center}: {error}")
             print(f"ОШИБКА: {errors[-1]}", flush=True)
     return summaries, errors
 
