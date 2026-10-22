@@ -14,6 +14,20 @@ python main.py
 
 Для работы без графического интерфейса используется `MPLBACKEND=Agg`.
 
+Общий BDF с несколькими последовательными экспериментами разделяется по
+временным меткам соответствующих JSON:
+
+```bash
+python split_combined_bdf.py --bdf PATH/rec.bdf \
+  --segment center_0/RECORDING_0=PATH_0/timestamps.json \
+  --segment center_1/RECORDING_1=PATH_1/timestamps.json
+```
+
+Скрипт проверяет синхронизацию триггеров, сохраняет для каждого эксперимента
+`rec.bdf` и `timestamps.json` в `data/center_<номер>/<запись>/`. Если рядом с
+JSON находится `P300_measured_contrasts.csv`, он также копируется. Для экспорта
+BDF требуется пакет `edfio`.
+
 ## Данные и настройки
 
 Для каждой записи нужны два файла:
@@ -76,6 +90,7 @@ X и Y по одному набору людей.
 | `primary_research/` | Первоначальные версии анализа и эксперименты |
 | `de_recalculation/` | Пересчёт CIE XYZ → CAM16-UCS → Huang 2015, таблицы и референс |
 | `epoch_count_analysis/` | SNR и корреляции показателей VEP от числа эпох на человека |
+| `split_combined_bdf.py` | Разделение общего BDF на записи экспериментов по JSON-времени |
 
 Графики сохраняются в подпапки `results/` по центрам из `SUBJECTS`:
 `0_center` для центра 0, `1_center` для центра 1.
