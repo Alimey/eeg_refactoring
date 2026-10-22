@@ -24,8 +24,9 @@ python split_combined_bdf.py --bdf PATH/rec.bdf \
 ```
 
 Скрипт проверяет синхронизацию триггеров, сохраняет для каждого эксперимента
-`rec.bdf` и `timestamps.json` в `data/center_<номер>/<запись>/`. Если рядом с
-JSON находится `P300_measured_contrasts.csv`, он также копируется. Для экспорта
+`rec.bdf` и `timestamps.json` в `data/center_<номер>/<запись>/`. Таблица
+`P300_measured_contrasts.csv` копируется из папки JSON или восстанавливается из
+координат стимулов в JSON. После этого нужно выполнить пересчёт dE. Для экспорта
 BDF требуется пакет `edfio`.
 
 ## Данные и настройки
