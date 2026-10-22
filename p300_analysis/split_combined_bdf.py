@@ -82,6 +82,21 @@ def _find_segments(raw, specifications, trigger_description, maximum_gap):
     return trigger_times, segments
 
 
+def _verify_export(bdf_path, json_path, trigger_description):
+    exported = mne.io.read_raw_bdf(bdf_path, preload=False)
+    try:
+        eeg_ms = _trigger_times(exported, trigger_description) * 1000.0
+        json_ms = _json_stimulus_times(json_path)
+        alignment = match_event_times(eeg_ms, json_ms)
+    finally:
+        exported.close()
+    print(
+        f"Проверка {bdf_path}: EEG {len(eeg_ms)}, JSON {len(json_ms)}, "
+        f"пар {len(alignment.eeg_indices)}, медианная ошибка "
+        f"{np.median(np.abs(alignment.residual_ms)):.1f} мс"
+    )
+
+
 def split_recording(
     bdf_path,
     specifications,
@@ -118,10 +133,11 @@ def split_recording(
 
     for destination, json_path, start, end, *_ in plans:
         folder = output_root / destination
+        bdf_output = folder / "rec.bdf"
         folder.mkdir(parents=True, exist_ok=True)
         segment = raw.copy().crop(tmin=start, tmax=end, include_tmax=True).load_data()
         mne.export.export_raw(
-            folder / "rec.bdf",
+            bdf_output,
             segment,
             fmt="bdf",
             physical_range="auto",
@@ -131,6 +147,7 @@ def split_recording(
         contrasts = json_path.parent / "P300_measured_contrasts.csv"
         if contrasts.exists():
             shutil.copy2(contrasts, folder / contrasts.name)
+        _verify_export(bdf_output, folder / "timestamps.json", trigger_description)
         print(f"Сохранено: {folder}")
 
 
