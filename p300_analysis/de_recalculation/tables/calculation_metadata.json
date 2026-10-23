@@ -10,7 +10,7 @@
     "white_XYZ": [
       96.72062750333778,
       100.0,
-      81.42801513128617
+      81.42801513128616
     ],
     "discount_illuminant": false,
     "domain_range_scale": "reference",
@@ -23,59 +23,69 @@
     }
   },
   "versions": {
-    "colour-science": "0.4.7",
-    "numpy": "2.3.5"
+    "colour-science": "0.4.6",
+    "numpy": "2.2.6"
   },
   "input_source": "CIE XYZ columns from P300_measured_contrasts.csv",
   "source_files": [
     {
       "path": "center_0/2026_07_24/P300_measured_contrasts.csv",
-      "sha256": "3b84d4f3b80fb4a3e0d94abfe28b0e3179f5f7a429a8ed5c9a261cb939f93866",
+      "sha256": "9d1facf8b61bdbc6403e5bd101f3acfe6b7899db618a64dd2df55eb178841d3f",
       "rows": 20
     },
     {
       "path": "center_0/2026_07_31_1/P300_measured_contrasts.csv",
-      "sha256": "bc1142de344ad6a5071f8eca27760cc1a0dd279906cb5373b3d88f4c7b48493c",
+      "sha256": "03e874096e0520fbf1467be86b4944ee21d2b34cfd90209c839b8de71e97cc8e",
       "rows": 20
     },
     {
       "path": "center_0/2026_07_31_2/P300_measured_contrasts.csv",
-      "sha256": "bc1142de344ad6a5071f8eca27760cc1a0dd279906cb5373b3d88f4c7b48493c",
+      "sha256": "03e874096e0520fbf1467be86b4944ee21d2b34cfd90209c839b8de71e97cc8e",
       "rows": 20
     },
     {
       "path": "center_0/2026_08_06_1/P300_measured_contrasts.csv",
-      "sha256": "bc1142de344ad6a5071f8eca27760cc1a0dd279906cb5373b3d88f4c7b48493c",
+      "sha256": "03e874096e0520fbf1467be86b4944ee21d2b34cfd90209c839b8de71e97cc8e",
       "rows": 20
     },
     {
       "path": "center_0/2026_08_06_2/P300_measured_contrasts.csv",
-      "sha256": "bc1142de344ad6a5071f8eca27760cc1a0dd279906cb5373b3d88f4c7b48493c",
+      "sha256": "03e874096e0520fbf1467be86b4944ee21d2b34cfd90209c839b8de71e97cc8e",
+      "rows": 20
+    },
+    {
+      "path": "center_0/2026_08_17/P300_measured_contrasts.csv",
+      "sha256": "e71fc217cccda9725b068b58279dc4ea3893a060b4c7464f6e30c05fb3ab0a8d",
       "rows": 20
     },
     {
       "path": "center_1/2026_08_03/P300_measured_contrasts.csv",
-      "sha256": "f51000294c1590cb41336226ac602906a42f6e17ca241928d61d249c7f19c4b5",
+      "sha256": "8bbfeba5a3a681ee2d42f63bbf38b58a67df15edbeef4e88177b255042f86aa1",
       "rows": 20
     },
     {
       "path": "center_1/2026_08_08/P300_measured_contrasts.csv",
-      "sha256": "f51000294c1590cb41336226ac602906a42f6e17ca241928d61d249c7f19c4b5",
+      "sha256": "8bbfeba5a3a681ee2d42f63bbf38b58a67df15edbeef4e88177b255042f86aa1",
       "rows": 20
     },
     {
       "path": "center_1/2026_08_10/P300_measured_contrasts.csv",
-      "sha256": "f51000294c1590cb41336226ac602906a42f6e17ca241928d61d249c7f19c4b5",
+      "sha256": "8bbfeba5a3a681ee2d42f63bbf38b58a67df15edbeef4e88177b255042f86aa1",
       "rows": 20
     },
     {
       "path": "center_1/2026_08_11/P300_measured_contrasts.csv",
-      "sha256": "da8ffd0c6736f133ee879eb480bab6fe715a659212f75785db3b31f3a672634a",
+      "sha256": "8c3f744d36282f914d51c791b32ac6a4074676b8244eff8f8753bcd62e03c646",
+      "rows": 20
+    },
+    {
+      "path": "center_1/2026_08_17/P300_measured_contrasts.csv",
+      "sha256": "8bbfeba5a3a681ee2d42f63bbf38b58a67df15edbeef4e88177b255042f86aa1",
       "rows": 20
     }
   ],
-  "recordings": 9,
-  "rows": 180,
+  "recordings": 11,
+  "rows": 220,
   "reference": {
     "archive": "python_dE_Huang2015.zip",
     "archive_sha256": "5fa76f37509b5c6b50d3f6baaf5be2310d991969edef46b38e045fd7599e5940",
@@ -83,13 +93,13 @@
     "correction_function": "reference.check_gamut_Huang2015.raw_to_corrected",
     "viewing_conditions": "reference.check_gamut_Huang2015.CONDITIONS['VC_PROGRAM']",
     "files": {
-      "check_gamut_Huang2015.py": "1a26b44c74a3895a61e8bb24e123b604035b796973f00d522d6a5acc4e700947",
-      "col_Huang2015.py": "fb48079aa2510a55208d1cc069ee0166a84ac86e69a3be2355c50af6363c81ed"
+      "check_gamut_Huang2015.py": "a10a53e20d8918b4f7be5bad5da27de11e31c1ccfeac43d39abb0397259f9a97",
+      "col_Huang2015.py": "e09a965fdc340d404c4811cb893a255905a769feba90a8dd2e5232d1331a0f44"
     }
   },
   "implementation_sha256": {
-    "cam16.py": "33fa3ed889bc761a9d82cfeec25263e642e35079b25084eb7dec8d9f0f20a23f",
-    "recalculate.py": "02c019c634827b290f22c5c34012adde2673175dbefe544616bc66c083bee756"
+    "cam16.py": "8e888809a8bd39bf8ac50297e43df628b90138e4741973e1bdc75d4386efdad9",
+    "recalculate.py": "de15739288b553bade8817b735bd89904f5e89ca95245b816af0b0f5f547dda0"
   },
   "notes": [
     "Recalculation does not overwrite original CSV/JSON or EEG epochs.",
