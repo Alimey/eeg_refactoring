@@ -91,6 +91,7 @@ X и Y по одному набору людей.
 | `primary_research/` | Первоначальные версии анализа и эксперименты |
 | `de_recalculation/` | Пересчёт CIE XYZ → CAM16-UCS → Huang 2015, таблицы и референс |
 | `epoch_count_analysis/` | SNR и корреляции показателей VEP от числа эпох на человека |
+| `sync_quality_analysis/` | Метрики сопоставления EEG-триггеров и JSON-событий |
 | `split_combined_bdf.py` | Разделение общего BDF на записи экспериментов по JSON-времени |
 
 Графики сохраняются в подпапки `results/` по центрам из `SUBJECTS`:
