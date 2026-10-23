@@ -1,6 +1,7 @@
 """Разделение общего BDF на записи отдельных экспериментов по timestamps.json."""
 
 import argparse
+import csv
 import json
 import re
 import shutil
@@ -14,6 +15,7 @@ from event_alignment import match_event_times
 
 STIM_TYPES = {"Reference", "Test"}
 DEFAULT_TRIGGER = r"In\ 8"
+COLOUR_FIELDS = ("x", "y", "Y", "X", "Y_tri", "Z", "Jp", "ap", "bp")
 
 
 def _segment_spec(value):
@@ -37,6 +39,45 @@ def _json_stimulus_times(path):
     if len(times) < 3:
         raise ValueError(f"В {path} найдено меньше трёх стимульных событий.")
     return np.asarray(times, dtype=float)
+
+
+def _write_contrasts_from_json(json_path, output_path, center_idx):
+    with json_path.open(encoding="utf-8") as file:
+        records = json.load(file)
+    references = [record for record in records if record.get("type") == "Reference"]
+    tests = [record for record in records if record.get("type") == "Test"]
+    if not references:
+        raise ValueError(f"В {json_path} нет события Reference.")
+    reference_values = tuple(references[0][field] for field in COLOUR_FIELDS)
+    if any(tuple(record[field] for field in COLOUR_FIELDS) != reference_values
+           for record in references[1:]):
+        raise ValueError(f"В {json_path} меняются координаты Reference.")
+
+    conditions = {}
+    for record in tests:
+        key = record.get("direction"), float(record.get("dE"))
+        values = tuple(record[field] for field in COLOUR_FIELDS)
+        if key in conditions and conditions[key] != values:
+            raise ValueError(f"В {json_path} меняются координаты условия {key}.")
+        conditions[key] = values
+    if len(conditions) != 20:
+        raise ValueError(
+            f"В {json_path} найдено {len(conditions)} условий вместо ожидаемых 20."
+        )
+
+    fieldnames = ["center_idx", "direction", "dE"]
+    fieldnames += [f"center_{field}" for field in COLOUR_FIELDS]
+    fieldnames += [f"test_{field}" for field in COLOUR_FIELDS]
+    with output_path.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=fieldnames, lineterminator="\n")
+        writer.writeheader()
+        for (direction, nominal), test_values in sorted(conditions.items()):
+            row = {"center_idx": center_idx, "direction": direction, "dE": nominal}
+            row.update({f"center_{field}": value
+                        for field, value in zip(COLOUR_FIELDS, reference_values)})
+            row.update({f"test_{field}": value
+                        for field, value in zip(COLOUR_FIELDS, test_values)})
+            writer.writerow(row)
 
 
 def _trigger_times(raw, description):
@@ -145,8 +186,13 @@ def split_recording(
         )
         shutil.copy2(json_path, folder / "timestamps.json")
         contrasts = json_path.parent / "P300_measured_contrasts.csv"
+        contrasts_output = folder / "P300_measured_contrasts.csv"
         if contrasts.exists():
-            shutil.copy2(contrasts, folder / contrasts.name)
+            shutil.copy2(contrasts, contrasts_output)
+        else:
+            center_idx = int(destination.split("/", 1)[0].removeprefix("center_"))
+            _write_contrasts_from_json(json_path, contrasts_output, center_idx)
+            print(f"Таблица цветов восстановлена из JSON: {contrasts_output}")
         _verify_export(bdf_output, folder / "timestamps.json", trigger_description)
         print(f"Сохранено: {folder}")
 

@@ -24,8 +24,9 @@ python split_combined_bdf.py --bdf PATH/rec.bdf \
 ```
 
 Скрипт проверяет синхронизацию триггеров, сохраняет для каждого эксперимента
-`rec.bdf` и `timestamps.json` в `data/center_<номер>/<запись>/`. Если рядом с
-JSON находится `P300_measured_contrasts.csv`, он также копируется. Для экспорта
+`rec.bdf` и `timestamps.json` в `data/center_<номер>/<запись>/`. Таблица
+`P300_measured_contrasts.csv` копируется из папки JSON или восстанавливается из
+координат стимулов в JSON. После этого нужно выполнить пересчёт dE. Для экспорта
 BDF требуется пакет `edfio`.
 
 ## Данные и настройки
@@ -90,6 +91,7 @@ X и Y по одному набору людей.
 | `primary_research/` | Первоначальные версии анализа и эксперименты |
 | `de_recalculation/` | Пересчёт CIE XYZ → CAM16-UCS → Huang 2015, таблицы и референс |
 | `epoch_count_analysis/` | SNR и корреляции показателей VEP от числа эпох на человека |
+| `sync_quality_analysis/` | Метрики сопоставления EEG-триггеров и JSON-событий |
 | `split_combined_bdf.py` | Разделение общего BDF на записи экспериментов по JSON-времени |
 
 Графики сохраняются в подпапки `results/` по центрам из `SUBJECTS`:
