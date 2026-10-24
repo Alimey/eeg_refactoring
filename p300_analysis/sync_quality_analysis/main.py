@@ -16,7 +16,7 @@ import pandas as pd
 from config import BASE_DATA_DIR, DATA_FOLDERS_DICT, FILE_NAMES, SAVE_DIR, SUBJECTS
 from event_alignment import match_event_times
 from sync_quality_analysis.metrics import synchronization_metrics
-from sync_quality_analysis.plotting import plot_sync_quality
+from sync_quality_analysis.plotting import plot_clock_regression, plot_sync_quality
 
 
 TRIGGER_DESCRIPTION = r"In\ 8"
@@ -61,6 +61,7 @@ def analyze_recording(center, recording, output_root=SAVE_DIR):
     pairs.to_csv(folder / "matched_events.csv", index=False)
     unmatched.to_csv(folder / "unmatched_events.csv", index=False)
     plot_sync_quality(summary, pairs["residual_ms"], folder / "sync_quality.png")
+    plot_clock_regression(summary, pairs, folder / "clock_regression.png")
     print(
         f"  JSON {summary['json_matched']} / {summary['json_events']}; "
         f"EEG {summary['eeg_matched']} / {summary['eeg_events']}; "

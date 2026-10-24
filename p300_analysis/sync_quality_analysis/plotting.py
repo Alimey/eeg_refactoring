@@ -70,3 +70,71 @@ def plot_sync_quality(summary, residuals, output_path):
     output_path.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(output_path, dpi=180, bbox_inches="tight")
     plt.close(figure)
+
+
+def plot_clock_regression(summary, pairs, output_path):
+    """Показывает зависимость времени JSON от EEG и остатки линейной модели."""
+    eeg_ms = pairs["eeg_time_ms"].to_numpy(dtype=float)
+    json_ms = pairs["json_time_ms"].to_numpy(dtype=float)
+    rate, intercept = np.polyfit(eeg_ms, json_ms, 1)
+    fitted_ms = rate * eeg_ms + intercept
+    residual_ms = fitted_ms - json_ms
+    order = np.argsort(eeg_ms)
+    eeg_ms = eeg_ms[order]
+    json_ms = json_ms[order]
+    fitted_ms = fitted_ms[order]
+    residual_ms = residual_ms[order]
+    eeg_minutes = eeg_ms / 60_000.0
+    json_minutes = json_ms / 60_000.0
+
+    figure, (axis, residual_axis) = plt.subplots(
+        2, 1, figsize=(10.5, 8), sharex=True,
+        gridspec_kw={"height_ratios": (2, 1)},
+    )
+    axis.scatter(
+        eeg_minutes, json_minutes, s=7, alpha=0.35, color="#4C78A8",
+        label="Сопоставленные метки",
+    )
+    axis.plot(
+        eeg_minutes, fitted_ms / 60_000.0, color="#C44E52", linewidth=2,
+        label=f"Линейная регрессия, a = {rate:.9f}",
+    )
+    axis.set_ylabel("Время JSON, мин")
+    axis.set_title("Зависимость времени меток JSON от времени меток EEG")
+    axis.grid(alpha=0.2)
+    axis.legend(frameon=False)
+
+    residual_axis.scatter(
+        eeg_minutes, residual_ms, s=7, alpha=0.45, color="#4C78A8",
+    )
+    residual_axis.axhline(0, color="#222222", linewidth=1)
+    residual_axis.axhline(
+        MATCH_TOLERANCE_MS, color="#C44E52", linestyle="--", linewidth=1.4,
+    )
+    residual_axis.axhline(
+        -MATCH_TOLERANCE_MS, color="#C44E52", linestyle="--", linewidth=1.4,
+        label=f"Границы ±{MATCH_TOLERANCE_MS:g} мс",
+    )
+    gaps_ms = np.diff(eeg_ms)
+    for index in np.flatnonzero(gaps_ms >= 300_000.0):
+        midpoint = (eeg_minutes[index] + eeg_minutes[index + 1]) / 2
+        duration = gaps_ms[index] / 60_000.0
+        residual_axis.axvline(midpoint, color="#777777", linestyle=":", linewidth=1.4)
+        residual_axis.text(
+            midpoint, 0.97, f"Пауза {duration:.1f} мин",
+            transform=residual_axis.get_xaxis_transform(), ha="center", va="top",
+            fontsize=9, color="#555555",
+        )
+    residual_axis.set_xlabel("Время EEG, мин")
+    residual_axis.set_ylabel("Остаток регрессии, мс")
+    residual_axis.grid(alpha=0.2)
+    residual_axis.legend(frameon=False, loc="lower right")
+    figure.suptitle(
+        f"Испытуемый от {summary['recording']} — center {summary['center']}",
+        fontsize=14,
+    )
+    figure.tight_layout(rect=(0, 0, 1, 0.96))
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    figure.savefig(output_path, dpi=180, bbox_inches="tight")
+    plt.close(figure)
