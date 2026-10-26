@@ -21,6 +21,7 @@ DIRECTION_COLORS = {"+a": "#d94841", "-a": "#3567b0",
                     "+b": "#2a9d71", "-b": "#8e58a8"}
 STATUS_EDGES = {"в охвате": "none", "выше макс. яркости": "#eda100",
                 "вне треугольника": "#e11d48"}
+CENTER_COLORS = {0: "#7a7a7a", 1: "#c93f3f"}
 
 
 def read_stimuli(path=TABLE):
@@ -86,8 +87,11 @@ def plot_gamut(centers, path=OUTPUT):
                               textcoords="offset points", fontsize=8)
             axis.annotate(direction, xy[-1], xytext=(5, -10),
                           textcoords="offset points", fontsize=9)
-        axis.plot(*center_xy, marker="*", ms=12, color="#111827")
-        overview.plot(*center_xy, marker="*", ms=11, color="#111827")
+        center_color = CENTER_COLORS.get(center, "#111827")
+        axis.plot(*center_xy, marker="*", ms=13, color=center_color,
+                  markeredgecolor="#222222", markeredgewidth=0.5)
+        overview.plot(*center_xy, marker="*", ms=12, color=center_color,
+                      markeredgecolor="#222222", markeredgewidth=0.5)
         overview.annotate(f"центр {center}", center_xy, xytext=(6, 6),
                           textcoords="offset points", fontsize=9)
         axis.set_title(f"Центр {center}: вне охвата {outside}/20")
@@ -104,8 +108,10 @@ def plot_gamut(centers, path=OUTPUT):
         axis.set_xlabel("x₁₀")
         axis.set_ylabel("y₁₀")
         axis.grid(color="#e2e8f0", lw=0.6)
-    handles = [Line2D([], [], color="#2a78d6", label="охват CG245W"),
-               Line2D([], [], marker="*", color="#111827", ls="none", label="центр")]
+    handles = [Line2D([], [], color="#2a78d6", label="охват CG245W")]
+    handles += [Line2D([], [], marker="*", color=color, ls="none",
+                       label=f"центр {center}")
+                for center, color in sorted(CENTER_COLORS.items()) if center in centers]
     handles += [Line2D([], [], marker="o", color=color, label=f"направление {direction}")
                 for direction, color in DIRECTION_COLORS.items()]
     handles += [Line2D([], [], marker="o", markerfacecolor="white", markeredgecolor=color,
