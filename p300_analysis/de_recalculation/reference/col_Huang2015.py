@@ -124,7 +124,7 @@ def plot_xy(all_points, path):
     plt.close(fig)
 
 
-def main():
+def old_simulation():
     os.makedirs(OUT_DIR, exist_ok=True)
     rows = []
     all_points = []
@@ -150,6 +150,12 @@ def main():
                     "x_nominal", "y_nominal", "Y_nominal_cd_m2"])
         w.writerows(rows)
     plot_xy(all_points, os.path.join(OUT_DIR, "all_centers_xy_Huang2015.svg"))
+
+
+def main():
+    from plot_measured_gamut import plot_gamut, read_stimuli
+
+    plot_gamut(read_stimuli())
 
 
 if __name__ == "__main__":
