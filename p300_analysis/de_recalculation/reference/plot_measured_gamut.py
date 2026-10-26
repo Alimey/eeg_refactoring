@@ -101,8 +101,16 @@ def plot_gamut(centers, path=OUTPUT):
                   markeredgecolor="#222222", markeredgewidth=0.5)
         overview.plot(*center_xy, marker="*", ms=12, color=center_color,
                       markeredgecolor="#222222", markeredgewidth=0.5)
-        overview.annotate(f"центр {center}", center_xy, xytext=(6, 6),
-                          textcoords="offset points", fontsize=9)
+        label_positions = {0: (0.18, 0.50), 1: (0.72, 0.52)}
+        overview.annotate(
+            f"центр {center}", center_xy,
+            xytext=label_positions.get(center, (0.55, 0.75)),
+            textcoords="axes fraction", ha="center", va="center", fontsize=9,
+            color=center_color,
+            bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "alpha": 0.8,
+                  "edgecolor": "none"},
+            arrowprops={"arrowstyle": "-", "color": center_color, "lw": 0.8},
+        )
         axis.set_title(f"Центр {center}: вне охвата {outside}/20")
         pts = np.array([center_xy] + [colour.XYZ_to_xy(value[1]) for value in cells.values()])
         lo, hi = pts.min(axis=0), pts.max(axis=0)
