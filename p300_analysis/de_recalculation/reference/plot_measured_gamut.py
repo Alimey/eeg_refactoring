@@ -107,8 +107,10 @@ def plot_gamut(centers, path=OUTPUT):
     fig.tight_layout(rect=(0, 0.09, 1, 0.89))
     path = Path(path)
     fig.savefig(path, bbox_inches="tight", facecolor="white")
+    png_path = path.with_suffix(".png")
+    fig.savefig(png_path, dpi=180, bbox_inches="tight", facecolor="white")
     plt.close(fig)
-    print(f"Сохранено: {path}")
+    print(f"Сохранено: {path}, {png_path}")
 
 
 if __name__ == "__main__":
