@@ -11,17 +11,29 @@ import numpy as np
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from matplotlib.path import Path as PlotPath
 
 from check_gamut_Huang2015 import M, in_gamut, status, xyz_to_rgb
 
 HERE = Path(__file__).resolve().parent
 TABLE = HERE.parent / "tables" / "contrasts_cam16_huang2015.csv"
 OUTPUT = HERE / "monitor_gamut_measured.svg"
-DIRECTION_COLORS = {"+a": "#d94841", "-a": "#3567b0",
-                    "+b": "#2a9d71", "-b": "#8e58a8"}
-STATUS_EDGES = {"в охвате": "none", "выше макс. яркости": "#eda100",
-                "вне треугольника": "#e11d48"}
 CENTER_COLORS = {0: "#7a7a7a", 1: "#c93f3f"}
+
+
+def chromaticity_background(axis, locus):
+    """Приблизительная экранная раскраска CIE xy внутри спектрального локуса."""
+    x, y = np.meshgrid(np.linspace(0, 0.8, 300), np.linspace(0, 0.9, 338))
+    xy = np.column_stack([x.ravel(), y.ravel()])
+    inside = PlotPath(locus).contains_points(xy) & (xy[:, 1] > 0)
+    rgba = np.zeros((len(xy), 4))
+    if inside.any():
+        xyz = colour.xyY_to_XYZ(np.column_stack([xy[inside], np.ones(inside.sum())]))
+        rgb = np.clip(colour.XYZ_to_sRGB(xyz), 0, 1)
+        rgba[inside, :3] = 0.7 * rgb + 0.3
+        rgba[inside, 3] = 0.7
+    axis.imshow(rgba.reshape(x.shape + (4,)), origin="lower", extent=(0, 0.8, 0, 0.9),
+                interpolation="bilinear", zorder=0)
 
 
 def read_stimuli(path=TABLE):
@@ -53,9 +65,11 @@ def plot_gamut(centers, path=OUTPUT):
     triangle = np.vstack([primaries, primaries[0]])
     fig, axes = plt.subplots(1, len(centers) + 1, figsize=(6 + 5 * len(centers), 5.5))
     overview = axes[0]
+    chromaticity_background(overview, locus)
     overview.plot(*locus.T, color="#94a3b8", lw=1)
     overview.plot(*triangle.T, color="#2a78d6", lw=1.5)
     for axis, (center, cells) in zip(axes[1:], sorted(centers.items())):
+        center_color = CENTER_COLORS.get(center, "#111827")
         if len(cells) != 20:
             raise ValueError(f"Для центра {center} найдено {len(cells)} условий вместо 20")
         reference = next(iter(cells.values()))[0]
@@ -66,28 +80,23 @@ def plot_gamut(centers, path=OUTPUT):
         axis.plot(*triangle.T, color="#2a78d6", lw=1.2)
         outside = 0
         for direction in ("+a", "-a", "+b", "-b"):
-            ray_color = DIRECTION_COLORS[direction]
             ray = sorted(((nominal, *value) for (d, nominal), value in cells.items()
                           if d == direction), key=lambda item: item[0])
             if len(ray) != 5:
                 raise ValueError(f"У центра {center} нет пяти уровней {direction}")
             xy = np.array([center_xy] + [colour.XYZ_to_xy(item[2]) for item in ray])
-            axis.plot(*xy.T, color=ray_color, lw=1.2, alpha=0.7)
-            overview.plot(*xy.T, color=ray_color, lw=1, alpha=0.75)
+            axis.plot(*xy.T, color=center_color, lw=1, alpha=0.65)
+            overview.plot(*xy.T, color=center_color, lw=0.8, alpha=0.65)
             for nominal, _, xyz, corrected in ray:
                 point = colour.XYZ_to_xy(xyz)
                 state = status(xyz_to_rgb(xyz))
                 outside += not bool(in_gamut(xyz_to_rgb(xyz)))
-                edge = STATUS_EDGES[state]
-                axis.scatter(*point, s=38, color=ray_color, edgecolors=edge,
-                             linewidths=1.8, zorder=3)
-                overview.scatter(*point, s=18, color=ray_color, edgecolors=edge,
-                                 linewidths=1, zorder=3)
+                axis.scatter(*point, s=30, color=center_color, zorder=3)
+                overview.scatter(*point, s=18, color=center_color, zorder=3)
                 axis.annotate(f"{corrected:.1f}", point, xytext=(4, 3),
                               textcoords="offset points", fontsize=8)
             axis.annotate(direction, xy[-1], xytext=(5, -10),
                           textcoords="offset points", fontsize=9)
-        center_color = CENTER_COLORS.get(center, "#111827")
         axis.plot(*center_xy, marker="*", ms=13, color=center_color,
                   markeredgecolor="#222222", markeredgewidth=0.5)
         overview.plot(*center_xy, marker="*", ms=12, color=center_color,
@@ -112,11 +121,6 @@ def plot_gamut(centers, path=OUTPUT):
     handles += [Line2D([], [], marker="*", color=color, ls="none",
                        label=f"центр {center}")
                 for center, color in sorted(CENTER_COLORS.items()) if center in centers]
-    handles += [Line2D([], [], marker="o", color=color, label=f"направление {direction}")
-                for direction, color in DIRECTION_COLORS.items()]
-    handles += [Line2D([], [], marker="o", markerfacecolor="white", markeredgecolor=color,
-                       markeredgewidth=1.8, ls="none", label=label)
-                for label, color in STATUS_EDGES.items() if color != "none"]
     fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False, fontsize=9)
     fig.suptitle("Измеренные цветовые стимулы и монитор CG245W\nЧисла у точек — пересчитанные dE", fontsize=13)
     fig.tight_layout(rect=(0, 0.09, 1, 0.89))
