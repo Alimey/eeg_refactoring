@@ -1,0 +1,98 @@
+{
+  "session_started_at": "2026-10-26T13:40:22.920",
+  "clock": "time.perf_counter (timestamp = ms since session start)",
+  "python": "3.10.10",
+  "platform": "win32",
+  "refresh_hz_used": 59.96390181923207,
+  "ssvep_frequency_hz_config": 3.75,
+  "ssvep_frequency_hz_actual": 3.7477438637020044,
+  "ssvep_frames_per_tick": 8,
+  "ssvep_corner_square_mode": "epoch",
+  "p300_alternate_across_epochs": true,
+  "epochs_completed": 166,
+  "stimuli_logged": 4209,
+  "dropped_frames_total": 84,
+  "display": {
+    "renderer_mode": "process",
+    "high_priority": false,
+    "windowed": false,
+    "framebuffer_size": [
+      1920,
+      1200
+    ],
+    "gl_renderer": "NVIDIA GeForce RTX 2060/PCIe/SSE2",
+    "gl_version": "4.6.0 NVIDIA 610.88",
+    "texture_format": "GL_RGB32F",
+    "framebuffer_bits": [
+      10,
+      10,
+      10
+    ],
+    "dither_check": {
+      "ok": true,
+      "expected": [
+        [
+          [
+            516,
+            259,
+            770
+          ],
+          [
+            516,
+            258,
+            770
+          ]
+        ],
+        [
+          [
+            515,
+            258,
+            770
+          ],
+          [
+            515,
+            258,
+            769
+          ]
+        ]
+      ],
+      "read_back": [
+        [
+          [
+            516,
+            259,
+            770
+          ],
+          [
+            516,
+            258,
+            770
+          ]
+        ],
+        [
+          [
+            515,
+            258,
+            770
+          ],
+          [
+            515,
+            258,
+            769
+          ]
+        ]
+      ]
+    },
+    "refresh_hz_nominal": 59.0,
+    "refresh_hz_measured": 59.96390181923207,
+    "vsync_ok": true,
+    "period_ms": 16.682450019288808,
+    "frame_interval_ms_p05_p50_p95": [
+      16.026,
+      16.677,
+      16.994
+    ],
+    "startup_missed_refreshes": 1,
+    "finish_after_swap": true
+  }
+}
