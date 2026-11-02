@@ -37,8 +37,6 @@ def peak_records(repeats=5):
                     record['peak_samples'][key][n] = {
                         'amp': c * (person + 1) + rng.normal(0, 2, repeats),
                         'neg_amp': -c * (person + 1) + rng.normal(0, 2, repeats),
-                        'lat': np.round(110 - c + rng.normal(0, 4, repeats)),
-                        'neg_lat': np.round(180 - c * .2 + rng.normal(0, 4, repeats)),
                     }
         records.append(record)
     return records
@@ -61,8 +59,8 @@ class CorrelationTests(unittest.TestCase):
             _, record = analysis.analyze(epochs, 0, 0, 'full', contrasts, settings)
         for (direction, nominal), cell in epochs.metadata.groupby(['direction', 'dE']):
             erp = projected[cell.index].mean(axis=0) * 1e6
-            expected = (*extract_local_peak(erp, times, override['p100'], sign, +1, p100),
-                        *extract_local_peak(erp, times, override['neg'], sign, -1, negative))
+            expected = (extract_local_peak(erp, times, override['p100'], sign, +1, p100)[0],
+                        extract_local_peak(erp, times, override['neg'], sign, -1, negative)[0])
             for field, value in zip(FIELDS, expected):
                 np.testing.assert_allclose(record['peak_samples'][(direction, nominal)][40][field],
                                            np.repeat(value, 3), atol=1e-12)
@@ -138,10 +136,10 @@ class CorrelationTests(unittest.TestCase):
         for record in records:
             for samples in record['peak_samples'].values():
                 for values in samples.values():
-                    values['lat'][:] = np.nan
+                    values['amp'][:] = np.nan
         with contextlib.redirect_stdout(io.StringIO()):
             table = analyze_correlations(records, Settings(n_values=(20,), repeats=5))
-        missing = table[table.field == 'lat']
+        missing = table[table.field == 'amp']
         self.assertTrue(missing.pearson_median.isna().all())
         self.assertTrue((missing.pearson_valid_repeats == 0).all())
         self.assertTrue((missing.point_count_max == 0).all())

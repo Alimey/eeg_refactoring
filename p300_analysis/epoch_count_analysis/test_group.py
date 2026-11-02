@@ -120,7 +120,7 @@ class GroupSNRTests(unittest.TestCase):
                     correlations = pd.read_csv(folder / "correlations.csv")
                     self.assertEqual(set(correlations.n), {20, 25, 40})
                     self.assertEqual(correlations[correlations.direction == '+a'].n.max(), 25)
-                    self.assertEqual(set(correlations.field), {'amp', 'lat', 'neg_amp', 'neg_lat'})
+                    self.assertEqual(set(correlations.field), {'amp', 'neg_amp'})
                     self.assertEqual(set(correlations.direction), {*DIRECTIONS, 'all'})
                     self.assertTrue((correlations.n_subjects == 2).all())
                     self.assertTrue((correlations.point_count_max <= 10).all())
@@ -131,7 +131,7 @@ class GroupSNRTests(unittest.TestCase):
                     capped_usage = usage[(usage.n == 40) & usage.recording.isin(['A', 'C'])]
                     self.assertFalse(capped_usage.empty)
                     self.assertTrue((capped_usage.used_epochs == 20).all())
-                    for field in ('amp', 'lat', 'neg_amp', 'neg_lat'):
+                    for field in ('amp', 'neg_amp'):
                         self.assertTrue((folder / f'correlation_{field}_by_epochs.png').is_file())
                         self.assertTrue((folder / f'correlation_loss_{field}_by_epochs.png').is_file())
                     losses = pd.read_csv(folder / 'correlation_losses.csv')

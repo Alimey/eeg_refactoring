@@ -10,8 +10,8 @@ from peaks import detect_subject_peak_pair, extract_local_peak, make_adaptive_pe
 from epoch_count_analysis.sampling import EPOCH_POLICY, condition_rng, requested_grid, sample_averages
 
 
-FIELDS = ('amp', 'lat', 'neg_amp', 'neg_lat')
-CORRELATION_METHOD = 'main_subject_points_capped_epochs_v2'
+FIELDS = ('amp', 'neg_amp')
+CORRELATION_METHOD = 'main_amplitudes_auto_component_v3'
 
 
 def prepare_peak_windows(mean_erp_uv, times, subject_key):
@@ -26,9 +26,9 @@ def extract_peak_samples(averages_uv, times, windows):
     sign, p100, negative, p_window, n_window = windows
     rows = []
     for average in averages_uv:
-        p_amp, p_lat = extract_local_peak(average, times, p_window, sign, +1, p100)
-        n_amp, n_lat = extract_local_peak(average, times, n_window, sign, -1, negative)
-        rows.append((p_amp, p_lat, n_amp, n_lat))
+        p_amp, _ = extract_local_peak(average, times, p_window, sign, +1, p100)
+        n_amp, _ = extract_local_peak(average, times, n_window, sign, -1, negative)
+        rows.append((p_amp, n_amp))
     values = np.asarray(rows)
     return {field: values[:, i] for i, field in enumerate(FIELDS)}
 

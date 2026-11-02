@@ -14,6 +14,7 @@ import pandas as pd
 from config import DATA_FOLDERS_DICT, SAVE_DIR
 from contrasts import load_subject_contrasts
 from data_loading import person_process
+from component_selection import remove_latency_figures
 from epoch_count_analysis.analysis import analyze
 from epoch_count_analysis.counts import epoch_counts, epoch_usage
 from epoch_count_analysis.correlations import analyze_correlations
@@ -34,6 +35,7 @@ def analyze_subject(center, person_index, output_root, settings):
     data["epoch_counts"] = epoch_counts(epochs, center, recording, settings)
     folder.mkdir(parents=True, exist_ok=True)
     summary.to_csv(folder / "summary.csv", index=False)
+    data["component_selection"].to_csv(folder / "component_selection.csv", index=False)
     plot_snr(summary, folder, settings)
     print(f"  Сохранено: {folder}", flush=True)
     return summary, data
@@ -61,6 +63,7 @@ def run(subjects=SUBJECTS, output_root=SAVE_DIR, settings=SETTINGS, plots_only=F
             print(f"ОШИБКА: {errors[-1]}", flush=True)
     for center in sorted({c for c, _ in subjects}):
         folder = Path(output_root) / f"{center}_center" / "epoch_count"
+        remove_latency_figures(folder)
         counts = [record["epoch_counts"] for record in group_data.get(center, []) if "epoch_counts" in record]
         if counts:
             folder.mkdir(parents=True, exist_ok=True)

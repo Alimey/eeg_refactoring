@@ -4,7 +4,8 @@ import mne
 import numpy as np
 import pandas as pd
 
-from config import CONTRASTS, DEFAULT_COMPONENT, DIRECTIONS, SUBJECT_COMPONENTS
+from config import CONTRASTS, DIRECTIONS, SUBJECT_COMPONENTS
+from component_selection import select_component
 from xdawn import fit_xdawn
 from epoch_count_analysis.correlations import extract_peak_samples, prepare_peak_windows
 from epoch_count_analysis.sampling import EPOCH_POLICY, condition_rng, requested_grid, sample_averages
@@ -64,9 +65,9 @@ def analyze(epochs, center, person_index, recording, contrasts, settings):
     print("  Обучение xDAWN: один раз на запись", flush=True)
     with mne.use_log_level("WARNING"):
         weights, _ = fit_xdawn(epochs)
-    component = SUBJECT_COMPONENTS.get((center, person_index), DEFAULT_COMPONENT)
-    if not 1 <= component <= len(weights):
-        raise ValueError(f"Недоступная компонента xDAWN: {component}")
+    component, component_scores, _ = select_component(
+        epochs, weights, SUBJECT_COMPONENTS.get((center, person_index)))
+    print(f"  Выбрана компонента xDAWN {component}", flush=True)
     selected = weights[component - 1]
     norm = np.linalg.norm(selected)
     if not np.isfinite(norm) or norm == 0:
@@ -110,6 +111,7 @@ def analyze(epochs, center, person_index, recording, contrasts, settings):
     data = {"center": center, "recording": recording, "times": times, "signals": signals,
             "contrasts": contrasts, "mean_erp": projected.mean(axis=0),
             "peak_samples": peak_samples, "peak_error": peak_error,
+            "component_selection": component_scores,
             "peak_windows": windows, "component_scale_uv": norm * 1e6,
             "available_epochs": {key: len(values) for key, values in signals.items()}}
     return pd.DataFrame(rows), data

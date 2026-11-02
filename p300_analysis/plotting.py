@@ -9,6 +9,7 @@ from matplotlib.ticker import FormatStrFormatter
 import matplotlib.patheffects as pe
 from scipy import stats
 from group_analysis import subject_contrast, subject_value
+from component_selection import remove_latency_figures
 from config import (
     AMP_COLOR,
     AMP_NORM,
@@ -16,7 +17,7 @@ from config import (
     CONTRAST_LABEL,
     DIRECTIONS,
     FIG_NAMES,
-    LAT_COLOR,
+    NEG_COLOR,
     NEG_TEMPLATE_END,
     P100_TEMPLATE_WINDOW,
     POSTER_FONT_SCALE,
@@ -127,6 +128,8 @@ def fit_and_annotate(ax, points_x, points_y, label, title_prefix=None):
 
     x = np.asarray(points_x, dtype=float)
     y = np.asarray(points_y, dtype=float)
+    if np.ptp(y) == 0:
+        return None
 
     # Описательная регрессия: повторные измерения не являются независимыми.
     fit = stats.linregress(x, y)
@@ -190,7 +193,7 @@ def fit_and_annotate(ax, points_x, points_y, label, title_prefix=None):
 
 
 def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_label,
-                       panels=None):
+                       panels=None, individual=False):
     """Полотно с зависимостью меры от контраста."""
     cmap = plt.get_cmap(SUBJECT_CMAP)
     subject_colors = {rec["label"]: cmap(i % cmap.N) for i, rec in enumerate(subject_results)}
@@ -236,7 +239,7 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
             fit_x += xs
             fit_y += ys
 
-            if SHOW_SUBJECT_LINES and xs:
+            if SHOW_SUBJECT_LINES and xs and not individual:
                 ax.plot(
                     xs, ys,
                     linewidth=SUBJECT_LINE_WIDTH, color=subject_colors[rec["label"]],
@@ -282,7 +285,7 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
                                           title_prefix=title)
             fit_drawn = fit_result is not None
 
-        if not POSTER_MODE:
+        if not POSTER_MODE and not individual:
             n_str = f"{min(counts)}" if counts and min(counts) == max(counts) else \
                     (f"{min(counts)}–{max(counts)}" if counts else "0")
             ax.text(
@@ -307,12 +310,12 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
     handles = [Line2D(
         [0], [0], color=color, linewidth=GROUP_LINE_WIDTH, marker="o", markersize=7.0,
         markerfacecolor="white", markeredgecolor=color, markeredgewidth=2.0,
-        label="Mean ± SD" if POSTER_MODE else legend_label,
+        label="Амплитуда" if individual else ("Mean ± SD" if POSTER_MODE else legend_label),
     )]
     if SHOW_FIT_LINE:
         handles.append(Line2D([0], [0], color="#333333", linewidth=1.2,
                               linestyle="--", label="Linear fit"))
-    if SHOW_SUBJECT_LINES:
+    if SHOW_SUBJECT_LINES and not individual:
         handles.append(Line2D(
             [0], [0], color="#777777", linewidth=SUBJECT_LINE_WIDTH,
             alpha=SUBJECT_LINE_ALPHA, label="Thin lines: individual subjects",
@@ -353,15 +356,15 @@ def plot_peak_diagnostics(peak_diagnostics, annotate_peaks=False):
         y = rec["erp"]
         ax.plot(t, y, linewidth=1.3, color="#333333")
         ax.axvspan(*rec["p100_window"], alpha=0.14, color=AMP_COLOR)
-        ax.axvspan(*rec["neg_window"], alpha=0.14, color=LAT_COLOR)
+        ax.axvspan(*rec["neg_window"], alpha=0.14, color=NEG_COLOR)
         p_i = int(np.argmin(np.abs(t - rec["p100_template"])))
         n_i = int(np.argmin(np.abs(t - rec["neg_template"])))
         ax.plot(t[p_i], y[p_i], "o", markersize=6, color=AMP_COLOR)
-        ax.plot(t[n_i], y[n_i], "o", markersize=6, color=LAT_COLOR)
+        ax.plot(t[n_i], y[n_i], "o", markersize=6, color=NEG_COLOR)
         if annotate_peaks:
             for idx, text, position, color, ha, va in (
                 (p_i, "P100", (0.05, 0.94), AMP_COLOR, "left", "top"),
-                (n_i, "Negative peak", (0.95, 0.30), LAT_COLOR, "right", "bottom"),
+                (n_i, "N145", (0.95, 0.30), NEG_COLOR, "right", "bottom"),
             ):
                 ax.annotate(
                     text, xy=(t[idx], y[idx]), xycoords="data",
@@ -404,6 +407,11 @@ def plot_topographies(topo_entries):
 
     for ax, (label, pattern, info) in zip(axes_topo, topo_entries):
         picks = topomap_picks(info)
+        if len(picks) < 4:
+            ax.text(0.5, 0.5, "Недостаточно координат каналов", ha="center", transform=ax.transAxes)
+            ax.set_title(label, fontsize=9)
+            ax.axis("off")
+            continue
         info_t = mne.pick_info(info, picks)
         sphere = TOPO_SPHERE if TOPO_SPHERE is not None else head_radius(info_t)
 
@@ -435,12 +443,12 @@ def plot_results(subject_results, peak_diagnostics, topo_entries):
         raise ValueError("Нет результатов испытуемых для графиков")
     apply_plot_style()
     n_subjects = len(subject_results)
+    if SAVE_FIG:
+        remove_latency_figures(figure_path("amplitude", n_subjects).parent)
     amp_label = "Amplitude (µV)" if AMP_NORM is None else "Normalized amplitude"
     measures = [
         ("amp", "amplitude", amp_label, "P100 Amplitude", AMP_COLOR),
-        ("lat", "latency", "Latency (ms)", "P100 Latency", LAT_COLOR),
-        ("neg_amp", "neg_amplitude", amp_label, "post-P100 negative Amplitude", AMP_COLOR),
-        ("neg_lat", "neg_latency", "Latency (ms)", "post-P100 negative Latency", LAT_COLOR),
+        ("neg_amp", "neg_amplitude", amp_label, "N145 Amplitude", NEG_COLOR),
     ]
     for field, key, ylabel, title, color in measures:
         for panels, suffix in ((None, ""), ([None], "_pooled")):
@@ -454,4 +462,43 @@ def plot_results(subject_results, peak_diagnostics, topo_entries):
     save_figure(plot_peak_diagnostics(peak_diagnostics, annotate_peaks=True),
                 "peak_diagnostics_annotated", n_subjects)
     save_figure(plot_topographies(topo_entries), "topomaps", n_subjects)
+    if SAVE_FIG:
+        for diagnostic in peak_diagnostics:
+            folder = Path(SAVE_DIR) / f"{diagnostic['center']}_center" / "component_selection" / diagnostic["label"]
+            save_component_diagnostics(diagnostic, folder)
     plt.show()
+
+
+def save_component_diagnostics(diagnostic, folder):
+    """Оценки, средние ERP и паттерны всех кандидатов xDAWN."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    scores = diagnostic["component_scores"]
+    scores.to_csv(folder / "component_selection.csv", index=False)
+    n = len(scores)
+    with plt.rc_context({"font.size": 10, "axes.labelsize": 10, "xtick.labelsize": 9, "ytick.labelsize": 9}):
+        fig, axes = plt.subplots(n, 2, figsize=(10, 2.8 * n), squeeze=False, layout="constrained")
+        for i, row in scores.iterrows():
+            ax, topo_ax = axes[i]
+            sign = row.sign if np.isfinite(row.sign) else 1
+            ax.plot(diagnostic["times"], diagnostic["candidate_erps"][i] * sign, lw=1.2)
+            ax.axhline(0, color="0.6", lw=0.6)
+            ax.axvspan(P100_TEMPLATE_WINDOW[0], NEG_TEMPLATE_END, alpha=0.08, color="C0")
+            ax.set(xlim=(-200, 400), ylabel="xDAWN, мкВ")
+            score = f"оценка {row.score:.2f}" if np.isfinite(row.score) else "нет подходящей пары / фона"
+            ax.set_title(f"Компонента {int(row.component)} · {score}" + (" · ВЫБРАНА" if row.selected else ""), fontsize=10)
+            ax.spines[["top", "right"]].set_visible(False)
+            ax.grid(alpha=0.15)
+            picks = topomap_picks(diagnostic["info"])
+            if len(picks) >= 4:
+                info = mne.pick_info(diagnostic["info"], picks)
+                mne.viz.plot_topomap(diagnostic["patterns"][i, picks] * sign, info,
+                                    axes=topo_ax, show=False, contours=0)
+                topo_ax.set_title("Пространственный паттерн xDAWN", fontsize=9)
+            else:
+                topo_ax.text(0.5, 0.5, "Недостаточно координат каналов", ha="center", transform=topo_ax.transAxes)
+                topo_ax.axis("off")
+        axes[-1, 0].set_xlabel("Время после смены цвета, мс")
+        fig.suptitle(f"Испытуемый от {diagnostic['label']} · центр {diagnostic['center']}\nВыбор компоненты xDAWN", fontsize=13)
+        fig.savefig(folder / "component_candidates.png", dpi=SAVE_DPI)
+        plt.close(fig)

@@ -108,7 +108,8 @@ class SNRTests(unittest.TestCase):
                 self.assertEqual(loader.call_args.kwargs, {})
                 for center, frame in enumerate(summaries):
                     folder = root / f"{center}_center" / "epoch_count" / "synthetic"
-                    self.assertEqual({p.name for p in folder.iterdir()}, {"summary.csv", "snr_by_direction.png"})
+                    self.assertEqual({p.name for p in folder.iterdir()},
+                                     {"summary.csv", "snr_by_direction.png", "component_selection.csv"})
                     self.assertEqual(set(frame.method), {METHOD})
                     self.assertEqual(set(frame.available_epochs), {40})
                 with patch.object(app, "person_process", side_effect=AssertionError("BDF must not be read")):

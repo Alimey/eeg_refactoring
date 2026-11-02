@@ -1,137 +1,75 @@
 """Индивидуальные показатели VEP, групповой сбор и нормировка."""
 
-import mne
 import numpy as np
 from data_loading import person_process
 from contrasts import load_subject_contrasts
 from xdawn import fit_xdawn
+from component_selection import select_component
 from peaks import detect_subject_peak_pair, make_adaptive_peak_windows, extract_local_peak
-from config import (
-    CONTRASTS,
-    DATA_FOLDERS_DICT,
-    DEFAULT_COMPONENT,
-    DIRECTIONS,
-    SUBJECTS,
-    SUBJECT_COMPONENTS,
-    SUBJECT_PEAK_WINDOW_OVERRIDES,
-)
+from config import (CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, SUBJECTS,
+                    SUBJECT_COMPONENTS, SUBJECT_PEAK_WINDOW_OVERRIDES)
+
+
+def analyze_subject(center, folder, person_idx=None, epochs=None, contrast_by_cell=None):
+    """Общий расчёт одного человека для предварительного и группового анализа."""
+    if person_idx is None and folder in DATA_FOLDERS_DICT.get(center, []):
+        person_idx = DATA_FOLDERS_DICT[center].index(folder)
+    key = center, person_idx
+    if contrast_by_cell is None:
+        contrast_by_cell = load_subject_contrasts(center, folder)
+    if epochs is None:
+        epochs = person_process(center, folder)
+    weights, patterns = fit_xdawn(epochs)
+    component, scores, candidate_erps = select_component(epochs, weights, SUBJECT_COMPONENTS.get(key))
+    comp_idx = component - 1
+    times = epochs.times * 1000
+    projected = np.einsum('c,nct->nt', weights[comp_idx], epochs.get_data(copy=False)) * 1e6
+    erp = projected.mean(axis=0)
+    sign, p_time, n_time = detect_subject_peak_pair(erp, times)
+    p_window, n_window = make_adaptive_peak_windows(p_time, n_time)
+    override = SUBJECT_PEAK_WINDOW_OVERRIDES.get(key, {})
+    p_window = tuple(override.get('p100', p_window))
+    n_window = tuple(override.get('neg', n_window))
+    print(f"  {folder}: xDAWN {component}, режим {scores.iloc[comp_idx].selection_mode}, "
+          f"оценка {scores.iloc[comp_idx].score:.3g}", flush=True)
+    amplitudes, negative, counts = {}, {}, {}
+    metadata = epochs.metadata.reset_index(drop=True)
+    for direction in DIRECTIONS:
+        for contrast in CONTRASTS:
+            cell = direction, contrast
+            keep = ((metadata.direction == direction) & (metadata.dE == contrast)).to_numpy()
+            counts[cell] = int(keep.sum())
+            if not keep.any():
+                amplitudes[cell] = negative[cell] = np.nan
+                continue
+            mean = projected[keep].mean(axis=0)
+            amplitudes[cell], _ = extract_local_peak(mean, times, p_window, sign, +1, p_time)
+            negative[cell], _ = extract_local_peak(mean, times, n_window, sign, -1, n_time)
+    result = dict(label=folder, center=center, component=component, contrast=contrast_by_cell,
+                  amp=amplitudes, neg_amp=negative, epoch_counts=counts)
+    diagnostics = dict(label=folder, center=center, times=times, erp=erp * sign,
+                       p100_template=p_time, neg_template=n_time,
+                       p100_window=p_window, neg_window=n_window,
+                       component=component, component_scores=scores,
+                       candidate_erps=candidate_erps, patterns=patterns, info=epochs.info.copy())
+    topography = (f"{folder} (comp {component})", patterns[comp_idx] * sign, epochs.info.copy())
+    return result, diagnostics, topography
 
 
 def collect_subject_results():
-    subject_results = []
-
-    peak_diagnostics = []
-
-    topo_entries = []
-
-    for center, person_idx in SUBJECTS:
-        key = (center, person_idx)
-        folder = DATA_FOLDERS_DICT[center][person_idx]
-        comp_1based = SUBJECT_COMPONENTS.get(key, DEFAULT_COMPONENT)
-        contrast_by_cell = load_subject_contrasts(center, folder)
-
-        print(f"\n=== center {center} / {folder}: компонента {comp_1based} ===")
-
-        all_epochs = person_process(center, folder)
-        W_top, patterns = fit_xdawn(all_epochs)
-
-        if not 1 <= comp_1based <= len(W_top):
-            raise ValueError(f"Недоступная компонента xDAWN: {comp_1based}")
-        comp_idx = comp_1based - 1
-        times = all_epochs.times * 1000
-
-        vchan = np.einsum('c,nct->nt', W_top[comp_idx], all_epochs.get_data())
-
-        info_vc = mne.create_info(
-            ch_names=[f"xDAWN_Comp_{comp_1based}"],
-            sfreq=all_epochs.info["sfreq"],
-            ch_types=["eeg"]
-        )
-        epochs_vc = mne.EpochsArray(
-            data=vchan[:, np.newaxis, :],
-            info=info_vc,
-            tmin=all_epochs.tmin,
-            metadata=all_epochs.metadata,
-            verbose=False
-        )
-
-        # Знак и окна пиков определяются по среднему всех эпох человека.
-        erp_uV = epochs_vc.average().data[0] * 1e6
-        component_sign, p100_template, neg_template = detect_subject_peak_pair(erp_uV, times)
-        p100_window, neg_window = make_adaptive_peak_windows(p100_template, neg_template)
-
-        if key in SUBJECT_PEAK_WINDOW_OVERRIDES:
-            override = SUBJECT_PEAK_WINDOW_OVERRIDES[key]
-            p100_window = tuple(override.get("p100", p100_window))
-            neg_window = tuple(override.get("neg", neg_window))
-
-        print(f"  знак компоненты: {component_sign:+.0f}")
-        print(f"  P100 template: {p100_template:.1f} мс, окно {p100_window[0]:.1f}-{p100_window[1]:.1f} мс")
-        print(f"  NEG  template: {neg_template:.1f} мс, окно {neg_window[0]:.1f}-{neg_window[1]:.1f} мс")
-
-        peak_diagnostics.append({
-            "label": folder,
-            "times": times.copy(),
-            "erp": erp_uV * component_sign,
-            "p100_template": p100_template,
-            "neg_template": neg_template,
-            "p100_window": p100_window,
-            "neg_window": neg_window,
-        })
-
-        amp_by_cell, lat_by_cell = {}, {}
-        neg_amp_by_cell, neg_lat_by_cell = {}, {}
-
-        for d in DIRECTIONS:
-            for c in CONTRASTS:
-                sub_epochs = epochs_vc[f'direction == "{d}" and dE == {c}']
-                if len(sub_epochs) == 0:
-                    print(f"  нет эпох для ({d}, dE = {c})")
-                    continue
-
-                data_uV = sub_epochs.average().data[0] * 1e6
-
-                p_amp, p_lat = extract_local_peak(
-                    data_uV, times, p100_window, component_sign,
-                    polarity=+1, template_latency=p100_template,
-                )
-                n_amp, n_lat = extract_local_peak(
-                    data_uV, times, neg_window, component_sign,
-                    polarity=-1, template_latency=neg_template,
-                )
-
-                amp_by_cell[(d, c)] = p_amp
-                lat_by_cell[(d, c)] = p_lat
-                neg_amp_by_cell[(d, c)] = n_amp
-                neg_lat_by_cell[(d, c)] = n_lat
-
-                if np.isnan(p_lat):
-                    print(f"  [peak] нет локального P100 для ({d}, dE={c}) -> NaN")
-                if np.isnan(n_lat):
-                    print(f"  [peak] нет локального NEG после P100 для ({d}, dE={c}) -> NaN")
-
-        subject_results.append({
-            "label": folder,
-            "center": center,
-            "contrast": contrast_by_cell,
-            "amp": amp_by_cell,
-            "lat": lat_by_cell,
-            "neg_amp": neg_amp_by_cell,
-            "neg_lat": neg_lat_by_cell,
-        })
-
-        # Сигнал и паттерн компоненты имеют одинаковую ориентацию.
-        topo_entries.append(
-            (f"{folder} (comp {comp_1based})",
-             patterns[comp_idx] * component_sign,
-             all_epochs.info.copy())
-        )
-
-    return subject_results, peak_diagnostics, topo_entries
+    results, diagnostics, topographies = [], [], []
+    for center, index in SUBJECTS:
+        folder = DATA_FOLDERS_DICT[center][index]
+        print(f"\n=== center {center} / {folder} ===", flush=True)
+        result, diagnostic, topography = analyze_subject(center, folder, index)
+        results.append(result)
+        diagnostics.append(diagnostic)
+        topographies.append(topography)
+    return results, diagnostics, topographies
 
 
 def normalize_amplitudes(subject_results, mode, verbose=True):
-    """Раздельные положительные масштабы P100 и NEG; латентности неизменны."""
+    """Раздельные положительные масштабы амплитуд P100 и N145."""
     if mode is None:
         return
     if mode not in ("group", "subject"):

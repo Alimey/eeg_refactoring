@@ -8,19 +8,15 @@ SAVE_DIR = str(Path(__file__).resolve().parent / "results")
 SAVE_DPI = 300
 FIG_NAMES = {
     "amplitude": "p100_amplitude_by_direction.png",
-    "latency": "p100_latency_by_direction.png",
     "amplitude_pooled": "p100_amplitude_pooled.png",
-    "latency_pooled": "p100_latency_pooled.png",
     "neg_amplitude": "post_p100_negative_amplitude_by_direction.png",
-    "neg_latency": "post_p100_negative_latency_by_direction.png",
     "neg_amplitude_pooled": "post_p100_negative_amplitude_pooled.png",
-    "neg_latency_pooled": "post_p100_negative_latency_pooled.png",
     "peak_diagnostics": "peak_search_windows.png",
     "peak_diagnostics_annotated": "peak_search_windows_annotated.png",
     "topomaps": "xdawn_topomaps.png",
 }
 
-# Испытуемые и выбранные компоненты (нумерация с 1)
+# Испытуемые; компонента выбирается автоматически по раннему ответу и фону.
 SUBJECTS = [
     (1, 0),
     (1, 1),
@@ -29,20 +25,8 @@ SUBJECTS = [
     (1, 4)
 ]
 
-DEFAULT_COMPONENT = 1
-SUBJECT_COMPONENTS = {
-    (0, 0): 1,
-    (0, 1): 2,
-    (0, 2): 2,
-    (0, 3): 2,
-    (0, 4): 1,
-    (0, 5): 1,
-    (1, 0): 1,
-    (1, 1): 1,
-    (1, 2): 1,
-    (1, 3): 1,
-    (1, 4): 1
-}
+# Необязательное ручное исключение: {(центр, индекс_записи): номер_компоненты_с_1}.
+SUBJECT_COMPONENTS = {}
 
 # Окна пиков, мс; общие для всех условий человека.
 P100_TEMPLATE_WINDOW = (60, 155)
@@ -92,7 +76,7 @@ CONTRAST_LABEL = "Colour difference ΔE"
 
 # Оформление групповых графиков
 AMP_COLOR = "#6A4C93"
-LAT_COLOR = "#1B998B"
+NEG_COLOR = "#1B998B"
 SUBJECT_CMAP = "tab10"
 SUBJECT_LINE_ALPHA = 0.35
 

@@ -88,8 +88,7 @@ def plot_correlations(summary, folder, settings, loss=False):
     method = LOSS_METHOD if loss else CORRELATION_METHOD
     if summary.empty or 'method' not in summary or set(summary.method) != {method}:
         raise ValueError('Нужна таблица корреляций: запустите анализ без --plots-only')
-    titles = {'amp': 'P100 amplitude', 'lat': 'P100 latency',
-              'neg_amp': 'Post-P100 negative amplitude', 'neg_lat': 'Post-P100 negative latency'}
+    titles = {'amp': 'P100 amplitude', 'neg_amp': 'N145 amplitude'}
     curves = [('pearson', 'Pearson r', '#31688e'), ('spearman', 'Spearman ρ', '#8754a2')]
     first = summary.iloc[0]
     reference_n = int(first.reference_n) if loss else None

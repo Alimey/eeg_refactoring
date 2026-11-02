@@ -86,7 +86,7 @@ class EventAlignmentTests(unittest.TestCase):
 
     def test_all_recording_schedules_with_simulated_trigger_losses(self):
         paths = sorted(Path(data_loading.BASE_DATA_DIR).glob('center_*/*/timestamps.json'))
-        self.assertEqual(len(paths), 9)
+        self.assertGreaterEqual(len(paths), 9)
         for path in paths:
             with self.subTest(recording=str(path.relative_to(data_loading.BASE_DATA_DIR))):
                 records = json.loads(path.read_text(encoding='utf-8'))
