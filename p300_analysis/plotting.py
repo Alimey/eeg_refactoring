@@ -10,6 +10,7 @@ import matplotlib.patheffects as pe
 from scipy import stats
 from group_analysis import subject_contrast, subject_value
 from component_selection import remove_latency_figures
+from analysis_scope import result_directory, transition_title
 from config import (
     AMP_COLOR,
     AMP_NORM,
@@ -107,7 +108,7 @@ def figure_path(key, n_subjects):
     fields = {"n": n_subjects, "norm": AMP_NORM}
     centers = {center for center, _ in SUBJECTS}
     folder = f"{next(iter(centers))}_center" if len(centers) == 1 else "combined_centers"
-    return Path(SAVE_DIR.format(**fields)) / folder / FIG_NAMES[key].format(**fields)
+    return result_directory(SAVE_DIR.format(**fields), folder) / FIG_NAMES[key].format(**fields)
 
 
 def save_figure(fig, key, n_subjects, tight=True):
@@ -454,7 +455,7 @@ def plot_results(subject_results, peak_diagnostics, topo_entries):
         for panels, suffix in ((None, ""), ([None], "_pooled")):
             fig = plot_group_measure(
                 subject_results, field, ylabel,
-                f"{title} — {n_subjects} subjects",
+                f"{title} — {n_subjects} subjects\n{transition_title()}",
                 color, "Mean across subjects (±SD)", panels=panels,
             )
             save_figure(fig, key + suffix, n_subjects, tight=not POSTER_MODE)
@@ -464,7 +465,7 @@ def plot_results(subject_results, peak_diagnostics, topo_entries):
     save_figure(plot_topographies(topo_entries), "topomaps", n_subjects)
     if SAVE_FIG:
         for diagnostic in peak_diagnostics:
-            folder = Path(SAVE_DIR) / f"{diagnostic['center']}_center" / "component_selection" / diagnostic["label"]
+            folder = result_directory(SAVE_DIR, int(diagnostic["center"])) / "component_selection" / diagnostic["label"]
             save_component_diagnostics(diagnostic, folder)
     plt.show()
 
@@ -474,7 +475,7 @@ def save_component_diagnostics(diagnostic, folder):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     scores = diagnostic["component_scores"]
-    scores.to_csv(folder / "component_selection.csv", index=False)
+    scores.assign(transition_mode=diagnostic.get("transition_mode", "unspecified")).to_csv(folder / "component_selection.csv", index=False)
     n = len(scores)
     with plt.rc_context({"font.size": 10, "axes.labelsize": 10, "xtick.labelsize": 9, "ytick.labelsize": 9}):
         fig, axes = plt.subplots(n, 2, figsize=(10, 2.8 * n), squeeze=False, layout="constrained")

@@ -115,7 +115,7 @@ class EventAlignmentTests(unittest.TestCase):
         with patch.object(data_loading.mne.io, 'read_raw_bdf', return_value=raw), patch.object(
                 data_loading.mne, 'events_from_annotations', return_value=(events, {'In 8': 1})), patch.object(
                 data_loading.mne, 'Epochs') as epochs, contextlib.redirect_stdout(io.StringIO()):
-            data_loading.person_process(1, '2026_08_03', include_event_details=True)
+            data_loading.person_process(1, '2026_08_03', include_event_details=True, transition="both")
         kwargs = epochs.call_args.kwargs
         expected = source_indices[keep[source_indices]]
         np.testing.assert_array_equal(kwargs['events'][:, 0], samples[keep[source_indices]])

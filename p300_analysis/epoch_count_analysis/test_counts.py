@@ -15,6 +15,7 @@ import pandas as pd
 
 from epoch_count_analysis.counts import epoch_counts
 from epoch_count_analysis.settings import Settings
+from analysis_scope import result_directory
 from epoch_count_analysis.test_snr import synthetic_epochs
 
 
@@ -41,7 +42,7 @@ class EpochCountsTests(unittest.TestCase):
         import epoch_count_analysis.main as app
         epochs = synthetic_epochs()
         with tempfile.TemporaryDirectory() as directory:
-            folder = Path(directory) / "1_center" / "epoch_count"
+            folder = result_directory(directory, 1) / "epoch_count"
             folder.mkdir(parents=True)
             previous = folder / "group_summary.csv"
             previous.write_text("previous result")

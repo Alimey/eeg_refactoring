@@ -15,13 +15,14 @@ import pandas as pd
 
 from config import AMP_COLOR, AMP_NORM, CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, NEG_COLOR, SAVE_DIR, SAVE_DPI
 from component_selection import remove_latency_figures
+from analysis_scope import result_directory, transition_title, transition_mode
 from group_analysis import analyze_subject, normalize_amplitudes, subject_contrast, subject_value
 from plotting import (apply_plot_style, plot_group_measure, plot_peak_diagnostics,
                       plot_topographies, save_component_diagnostics)
 
 
 def save_subject(result, diagnostic, topography, output_root, normalization=AMP_NORM):
-    folder = Path(output_root) / f"{result['center']}_center" / "subjects" / result["label"]
+    folder = result_directory(output_root, int(result["center"])) / "subjects" / result["label"]
     folder.mkdir(parents=True, exist_ok=True)
     remove_latency_figures(folder)
     normalized = deepcopy(result)
@@ -34,7 +35,7 @@ def save_subject(result, diagnostic, topography, output_root, normalization=AMP_
                              n_epochs=result["epoch_counts"][key], component=result["component"],
                              p100_uv=result["amp"][key], n145_uv=result["neg_amp"][key],
                              p100_plot=normalized["amp"][key], n145_plot=normalized["neg_amp"][key],
-                             normalization=str(normalization)))
+                             normalization=str(normalization), transition_mode=transition_mode()))
     pd.DataFrame(rows).to_csv(folder / "amplitudes.csv", index=False)
     pooled = []
     for field in ("amp", "neg_amp"):
@@ -44,11 +45,11 @@ def save_subject(result, diagnostic, topography, output_root, normalization=AMP_
                                amplitude_uv=subject_value(result, field, None, nominal),
                                amplitude_plot=subject_value(normalized, field, None, nominal),
                                n_directions=sum(np.isfinite(result[field][(d, nominal)]) for d in DIRECTIONS),
-                               normalization=str(normalization)))
+                               normalization=str(normalization), transition_mode=transition_mode()))
     pd.DataFrame(pooled).to_csv(folder / "amplitudes_pooled.csv", index=False)
     apply_plot_style()
     ylabel = "xDAWN amplitude (µV)" if normalization is None else "Normalized amplitude"
-    title = f"Испытуемый от {result['label']}\nцентр {result['center']} · xDAWN {result['component']}"
+    title = f"Испытуемый от {result['label']}\nцентр {result['center']} · xDAWN {result['component']} · {transition_title()}"
     for field, peak, color in (("amp", "P100", AMP_COLOR), ("neg_amp", "N145", NEG_COLOR)):
         for panels, suffix in ((None, "by_direction"), ([None], "pooled")):
             fig = plot_group_measure([normalized], field, ylabel, f"{peak} · {title}",

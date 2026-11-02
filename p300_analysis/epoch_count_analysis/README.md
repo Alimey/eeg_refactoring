@@ -134,9 +134,9 @@ L(N) = 100 × (|r(200)| − |r(N)|) / |r(200)|
 На каждого испытуемого сохраняются график, его таблица и оценки компонент:
 
 ```text
-results/0_center/epoch_count/<запись>/snr_by_direction.png
-results/0_center/epoch_count/<запись>/summary.csv
-results/0_center/epoch_count/<запись>/component_selection.csv
+results/0_center/<режим>/epoch_count/<запись>/snr_by_direction.png
+results/0_center/<режим>/epoch_count/<запись>/summary.csv
+results/0_center/<режим>/epoch_count/<запись>/component_selection.csv
 ```
 
 Для другого центра — `1_center`. Старые результаты предыдущих версий
@@ -145,13 +145,13 @@ results/0_center/epoch_count/<запись>/component_selection.csv
 Дополнительно для каждого центра:
 
 ```text
-results/0_center/epoch_count/group_snr_by_direction.png
-results/0_center/epoch_count/group_summary.csv
-results/0_center/epoch_count/correlations.csv
-results/0_center/epoch_count/correlation_losses.csv
-results/0_center/epoch_count/epoch_usage.csv
-results/0_center/epoch_count/correlation_<amp|neg_amp>_by_epochs.png
-results/0_center/epoch_count/correlation_loss_<amp|neg_amp>_by_epochs.png
+results/0_center/<режим>/epoch_count/group_snr_by_direction.png
+results/0_center/<режим>/epoch_count/group_summary.csv
+results/0_center/<режим>/epoch_count/correlations.csv
+results/0_center/<режим>/epoch_count/correlation_losses.csv
+results/0_center/<режим>/epoch_count/epoch_usage.csv
+results/0_center/<режим>/epoch_count/correlation_<amp|neg_amp>_by_epochs.png
+results/0_center/<режим>/epoch_count/correlation_loss_<amp|neg_amp>_by_epochs.png
 ```
 
 В таблицах `n` — запрошенное число эпох на человека и условие,
@@ -186,7 +186,7 @@ python p300_analysis/epoch_count_analysis/main.py --center 0 --plots-only
 python p300_analysis/epoch_count_analysis/main.py --center 1 --counts-only
 ```
 
-Результат — `results/1_center/epoch_count/epoch_counts.csv`, в том числе строки
+Результат — `results/1_center/<режим>/epoch_count/epoch_counts.csv`, в том числе строки
 для условий с нулём эпох. `available_epochs` — число эпох конкретного условия,
 `max_requested_n` — наибольшее N исходной сетки, не превышающее доступное число
 эпох; оно не ограничивает диапазон групповых графиков.
@@ -206,3 +206,13 @@ python p300_analysis/epoch_count_analysis/main.py --center 1 --counts-only
 xDAWN и не меняет компоненту. Позиции пиков служат для извлечения амплитуд;
 корреляции латентностей больше не рассчитываются. Прежние графики латентности
 в папке `epoch_count` удаляются при запуске.
+
+## Выбор переходов
+
+`EPOCH_TRANSITION` в общем `config.py` выбирает `both`, `to_test` или
+`to_reference`. При раздельном анализе N означает число эпох **выбранного типа**
+на человека и условие. Доступных эпох обычно примерно вдвое меньше, чем при `both`.
+Режимы сохраняются отдельно в `results/<центр>_center/<режим>/epoch_count/`.
+При смене режима выполните полный запуск: xDAWN и пики определяются по выбранным
+эпохам. В CSV записан `transition_mode`; старые таблицы до исправления привязки
+меток для повторного построения новых графиков не подходят.

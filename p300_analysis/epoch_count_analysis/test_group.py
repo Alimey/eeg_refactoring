@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from config import CONTRASTS, DIRECTIONS
+from analysis_scope import result_directory
 from epoch_count_analysis.group import analyze_group
 from epoch_count_analysis.settings import Settings
 from epoch_count_analysis.test_snr import synthetic_epochs
@@ -111,7 +112,7 @@ class GroupSNRTests(unittest.TestCase):
                 self.assertEqual(errors, [])
                 self.assertEqual(fits.call_count, 4)
                 for center in (0, 1):
-                    folder = root / f"{center}_center" / "epoch_count"
+                    folder = result_directory(root, int(center)) / "epoch_count"
                     group = pd.read_csv(folder / "group_summary.csv")
                     self.assertEqual(set(group.n_subjects), {2})
                     np.testing.assert_equal(group.total_epochs.to_numpy(), group.n.to_numpy() + 20)

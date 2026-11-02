@@ -15,6 +15,7 @@ from config import DATA_FOLDERS_DICT, SAVE_DIR
 from contrasts import load_subject_contrasts
 from data_loading import person_process
 from component_selection import remove_latency_figures
+from analysis_scope import result_directory
 from epoch_count_analysis.analysis import analyze
 from epoch_count_analysis.counts import epoch_counts, epoch_usage
 from epoch_count_analysis.correlations import analyze_correlations
@@ -26,7 +27,7 @@ from epoch_count_analysis.settings import SETTINGS, SUBJECTS
 
 def analyze_subject(center, person_index, output_root, settings):
     recording = DATA_FOLDERS_DICT[center][person_index]
-    folder = Path(output_root) / f"{center}_center" / "epoch_count" / recording
+    folder = result_directory(output_root, int(center)) / "epoch_count" / recording
     contrasts = load_subject_contrasts(center, recording)
     print(f"\n=== Число эпох: center {center} / {recording} ===", flush=True)
     print("  Загрузка и предобработка записи", flush=True)
@@ -49,7 +50,7 @@ def run(subjects=SUBJECTS, output_root=SAVE_DIR, settings=SETTINGS, plots_only=F
         recording = DATA_FOLDERS_DICT[center][person_index]
         try:
             if plots_only:
-                folder = Path(output_root) / f"{center}_center" / "epoch_count" / recording
+                folder = result_directory(output_root, int(center)) / "epoch_count" / recording
                 summary = pd.read_csv(folder / "summary.csv")
                 plot_snr(summary, folder, settings)
                 print(f"График обновлён: {folder}", flush=True)
@@ -62,7 +63,7 @@ def run(subjects=SUBJECTS, output_root=SAVE_DIR, settings=SETTINGS, plots_only=F
             errors.append(f"center {center} / {recording}: {error}")
             print(f"ОШИБКА: {errors[-1]}", flush=True)
     for center in sorted({c for c, _ in subjects}):
-        folder = Path(output_root) / f"{center}_center" / "epoch_count"
+        folder = result_directory(output_root, int(center)) / "epoch_count"
         remove_latency_figures(folder)
         counts = [record["epoch_counts"] for record in group_data.get(center, []) if "epoch_counts" in record]
         if counts:
@@ -139,7 +140,7 @@ def count_only(subjects, output_root, settings):
     for center in sorted({c for c, _ in subjects}):
         frames = [table for table in tables if int(table.center.iloc[0]) == center]
         if frames:
-            folder = Path(output_root) / f"{center}_center" / "epoch_count"
+            folder = result_directory(output_root, int(center)) / "epoch_count"
             folder.mkdir(parents=True, exist_ok=True)
             pd.concat(frames, ignore_index=True).to_csv(folder / "epoch_counts.csv", index=False)
             print(f"Таблица: {folder / 'epoch_counts.csv'}", flush=True)

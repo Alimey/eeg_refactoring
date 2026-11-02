@@ -1,6 +1,7 @@
 """Число эпох после загрузки и сопоставления меток, включая пустые условия."""
 
 import pandas as pd
+from analysis_scope import transition_mode
 
 from config import CONTRASTS, DIRECTIONS
 from epoch_count_analysis.sampling import EPOCH_POLICY, requested_grid
@@ -23,7 +24,7 @@ def epoch_counts(epochs, center, recording, settings):
                          "unmatched_epochs_in_recording": int(unmatched.sum()),
                          "other_condition_epochs_in_recording": int((~valid & ~unmatched).sum()),
                          "mne_dropped_epochs_in_recording": len(epochs.drop_log) - len(epochs)})
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows).assign(transition_mode=transition_mode())
 
 
 def epoch_usage(records, settings, ns=None):
@@ -38,4 +39,4 @@ def epoch_usage(records, settings, ns=None):
                              'direction': direction, 'dE_nominal': nominal, 'n': n,
                              'available_epochs': available, 'used_epochs': min(n, available),
                              'capped': available < n, 'epoch_policy': EPOCH_POLICY})
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows).assign(transition_mode=transition_mode())

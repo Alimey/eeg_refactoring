@@ -11,10 +11,11 @@ import mne
 import numpy as np
 import pandas as pd
 
-from config import BASE_DATA_DIR, CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, FILE_NAMES, SAVE_DIR, SUBJECTS
+from config import CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, SAVE_DIR, SUBJECTS
+from analysis_scope import result_directory, selected_transitions, transition_mode
 from data_loading import person_process
 from vep_components import settings as cfg
-from vep_components.analysis import balanced_views, cell_averages, compare_components, transition_labels
+from vep_components.analysis import balanced_views, cell_averages, compare_components
 from vep_components.plotting import plot_topographies, plot_waveforms
 
 
@@ -26,10 +27,9 @@ def load_subject(center, recording):
     if len(picks) < 4:
         raise ValueError(f"{recording}: недостаточно EEG-каналов с координатами")
     epochs.pick(picks)
-    source = BASE_DATA_DIR / f"center_{center}" / recording / FILE_NAMES["timestamps"]
-    with source.open(encoding="utf-8") as stream:
-        records = json.load(stream)
-    labels = transition_labels(epochs.metadata, records, DIRECTIONS, CONTRASTS)
+    labels = [(row.transition, row.direction, row.dE)
+              if row.direction in DIRECTIONS and row.dE in CONTRASTS else None
+              for row in epochs.metadata.itertuples()]
     cells, counts = cell_averages(epochs.get_data() * 1e6, labels)
     return dict(name=recording, cells=cells, counts=counts, info=epochs.info.copy(),
                 times=epochs.times * 1000, n_epochs=len(epochs),
@@ -65,20 +65,21 @@ def analyze_center(center, recordings, output_root):
         subjects.append(load_subject(center, recording))
     info, times, roi = prepare_channels(subjects)
     names = [subject["name"] for subject in subjects]
-    folder = Path(output_root) / f"{center}_center" / "vep_components"
+    folder = result_directory(output_root, int(center)) / "vep_components"
     folder.mkdir(parents=True, exist_ok=True)
     counts = [dict(subject=s["name"], transition=key[0], direction=key[1], nominal_dE=key[2],
                    n_epochs=s["counts"].get(key, 0))
-              for s in subjects for key in [(t, d, c) for t in ("to_test", "to_reference")
+              for s in subjects for key in [(t, d, c) for t in selected_transitions()
                                             for d in DIRECTIONS for c in CONTRASTS]]
     pd.DataFrame(counts).to_csv(folder / "epoch_counts.csv", index=False)
     manifest = dict(center=center, subjects=names, channels=info["ch_names"],
+                    transition_mode=transition_mode(),
                     roi_channels=[info["ch_names"][i] for i in roi], reference="common EEG average",
                     settings={k: v for k, v in vars(cfg).items() if k.isupper()},
                     excluded_transition_labels={s["name"]: s["n_unlabeled"] for s in subjects},
                     retained_epochs={s["name"]: s["n_epochs"] for s in subjects})
     (folder / "settings.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    for transition in ("to_test", "to_reference"):
+    for transition in selected_transitions():
         destination = folder / transition
         destination.mkdir(exist_ok=True)
         views, selection = balanced_views(subjects, transition, DIRECTIONS, CONTRASTS)

@@ -7,6 +7,7 @@ from matplotlib.lines import Line2D
 import numpy as np
 
 from config import CONTRASTS, DIRECTIONS
+from analysis_scope import transition_title
 from epoch_count_analysis.analysis import METHOD
 from epoch_count_analysis.correlations import CORRELATION_METHOD, FIELDS
 from epoch_count_analysis.sampling import EPOCH_POLICY, requested_grid
@@ -47,7 +48,7 @@ def plot_snr(summary, folder, settings, group=False):
     first = summary.iloc[0]
     title = (f"Group ERP — center {int(first.center)} — {int(first.n_subjects)} participants"
              if group else f"Испытуемый от {first.recording} — center {int(first.center)}")
-    fig.suptitle(title, fontsize=13)
+    fig.suptitle(f"{title}\n{transition_title()}", fontsize=13)
     plotted_ns = set()
     for index, (axis, direction) in enumerate(zip(axes.flat, DIRECTIONS)):
         for nominal, cell in summary[summary.direction == direction].groupby("dE_nominal"):
@@ -142,7 +143,7 @@ def plot_correlations(summary, folder, settings, loss=False):
         legend.text(.08, .58, note,
                     transform=legend.transAxes, va='top', fontsize=9, color='#666666', linespacing=1.6)
         title = f'{titles[field]} — center {int(first.center)} — {int(first.n_subjects)} participants'
-        fig.suptitle(f'{title} — loss vs N = {reference_n}' if loss else title,
+        fig.suptitle((f'{title} — loss vs N = {reference_n}' if loss else title) + f'\n{transition_title()}',
                      fontsize=13)
         fig.supxlabel('Requested epochs per participant per condition', fontsize=11, y=.035)
         fig.supylabel(loss_labels[first.loss_kind] if loss else 'Correlation coefficient', fontsize=11, x=.015)

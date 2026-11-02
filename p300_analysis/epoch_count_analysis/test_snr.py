@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from config import CONTRASTS, DIRECTIONS
+from analysis_scope import result_directory
 from epoch_count_analysis.analysis import METHOD, estimate_curve, sample_averages
 from epoch_count_analysis.settings import Settings
 
@@ -107,7 +108,7 @@ class SNRTests(unittest.TestCase):
                 self.assertEqual(fits.call_count, 2)
                 self.assertEqual(loader.call_args.kwargs, {})
                 for center, frame in enumerate(summaries):
-                    folder = root / f"{center}_center" / "epoch_count" / "synthetic"
+                    folder = result_directory(root, int(center)) / "epoch_count" / "synthetic"
                     self.assertEqual({p.name for p in folder.iterdir()},
                                      {"summary.csv", "snr_by_direction.png", "component_selection.csv"})
                     self.assertEqual(set(frame.method), {METHOD})
@@ -116,7 +117,7 @@ class SNRTests(unittest.TestCase):
                     _, errors = app.run([(0, 0), (1, 0)], root, settings, plots_only=True)
                     self.assertEqual(errors, [])
                     for center in (0, 1):
-                        path = root / f"{center}_center" / "epoch_count" / "synthetic" / "summary.csv"
+                        path = result_directory(root, int(center)) / "epoch_count" / "synthetic" / "summary.csv"
                         pd.read_csv(path).drop(columns="method").to_csv(path, index=False)
                     _, errors = app.run([(0, 0), (1, 0)], root, settings, plots_only=True)
                     self.assertEqual(len(errors), 2)

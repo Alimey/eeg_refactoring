@@ -9,22 +9,14 @@ from vep_components import settings as cfg
 
 
 def transition_labels(metadata, records, directions, contrasts):
-    """Reference получает условие предшествующего Test, без перехода через паузы."""
+    """Та же привязка соседних переходов, что в основном загрузчике."""
+    from event_filtering import label_transition
     labels = []
     for index in metadata["json_index"]:
-        index = int(index)
-        event = records[index]
-        kind = event.get("type")
-        if kind == "Test" and index > 0 and records[index - 1].get("type") == "Reference":
-            source, transition = event, "to_test"
-        elif kind == "Reference" and index > 0 and records[index - 1].get("type") == "Test":
-            source, transition = records[index - 1], "to_reference"
-        else:
-            labels.append(None)
-            continue
-        direction, contrast = source.get("direction"), source.get("dE")
-        labels.append((transition, direction, contrast)
-                      if direction in directions and contrast in contrasts else None)
+        event = label_transition(records, int(index))
+        labels.append((event["transition"], event["direction"], event["dE"])
+                      if event is not None and event["direction"] in directions
+                      and event["dE"] in contrasts else None)
     return labels
 
 

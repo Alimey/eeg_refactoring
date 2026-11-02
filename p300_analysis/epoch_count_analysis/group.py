@@ -4,6 +4,7 @@ import hashlib
 
 import numpy as np
 import pandas as pd
+from analysis_scope import transition_mode
 
 from config import CONTRASTS, DIRECTIONS
 from peaks import detect_subject_peak_pair
@@ -64,4 +65,4 @@ def analyze_group(records, settings):
                              "recordings": ";".join(record["recording"] for record in records),
                              "polarities": ";".join(f"{sign:+.0f}" for sign in signs),
                              **summarize_snr(averages[n], times, settings)})
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows).assign(transition_mode=transition_mode())

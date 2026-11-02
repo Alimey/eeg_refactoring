@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+from analysis_scope import transition_mode
 from scipy.stats import rankdata
 
 from config import AMP_NORM, CONTRASTS, DIRECTIONS, SUBJECT_PEAK_WINDOW_OVERRIDES
@@ -11,7 +12,7 @@ from epoch_count_analysis.sampling import EPOCH_POLICY, condition_rng, requested
 
 
 FIELDS = ('amp', 'neg_amp')
-CORRELATION_METHOD = 'main_amplitudes_auto_component_v3'
+CORRELATION_METHOD = 'main_amplitudes_adjacent_transitions_v4'
 
 
 def prepare_peak_windows(mean_erp_uv, times, subject_key):
@@ -145,4 +146,4 @@ def analyze_correlations(records, settings):
                     for label, value in zip(('q05', 'median', 'q95'), quantiles):
                         row[f'{name}_{label}'] = float(value)
                 rows.append(row)
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows).assign(transition_mode=transition_mode())

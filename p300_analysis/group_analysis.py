@@ -5,6 +5,7 @@ from data_loading import person_process
 from contrasts import load_subject_contrasts
 from xdawn import fit_xdawn
 from component_selection import select_component
+from analysis_scope import transition_mode
 from peaks import detect_subject_peak_pair, make_adaptive_peak_windows, extract_local_peak
 from config import (CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, SUBJECTS,
                     SUBJECT_COMPONENTS, SUBJECT_PEAK_WINDOW_OVERRIDES)
@@ -46,8 +47,10 @@ def analyze_subject(center, folder, person_idx=None, epochs=None, contrast_by_ce
             amplitudes[cell], _ = extract_local_peak(mean, times, p_window, sign, +1, p_time)
             negative[cell], _ = extract_local_peak(mean, times, n_window, sign, -1, n_time)
     result = dict(label=folder, center=center, component=component, contrast=contrast_by_cell,
+                  transition_mode=transition_mode(),
                   amp=amplitudes, neg_amp=negative, epoch_counts=counts)
     diagnostics = dict(label=folder, center=center, times=times, erp=erp * sign,
+                       transition_mode=transition_mode(),
                        p100_template=p_time, neg_template=n_time,
                        p100_window=p_window, neg_window=n_window,
                        component=component, component_scores=scores,

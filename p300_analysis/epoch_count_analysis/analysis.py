@@ -6,6 +6,7 @@ import pandas as pd
 
 from config import CONTRASTS, DIRECTIONS, SUBJECT_COMPONENTS
 from component_selection import select_component
+from analysis_scope import transition_mode
 from xdawn import fit_xdawn
 from epoch_count_analysis.correlations import extract_peak_samples, prepare_peak_windows
 from epoch_count_analysis.sampling import EPOCH_POLICY, condition_rng, requested_grid, sample_averages
@@ -19,7 +20,7 @@ def as_db(values):
     return result.item() if result.ndim == 0 else result
 
 
-METHOD = "response_to_baseline_power"
+METHOD = "response_to_baseline_power_adjacent_transitions_v2"
 
 
 def time_windows(times, settings):
@@ -111,7 +112,7 @@ def analyze(epochs, center, person_index, recording, contrasts, settings):
     data = {"center": center, "recording": recording, "times": times, "signals": signals,
             "contrasts": contrasts, "mean_erp": projected.mean(axis=0),
             "peak_samples": peak_samples, "peak_error": peak_error,
-            "component_selection": component_scores,
+            "component_selection": component_scores.assign(transition_mode=transition_mode()),
             "peak_windows": windows, "component_scale_uv": norm * 1e6,
             "available_epochs": {key: len(values) for key, values in signals.items()}}
-    return pd.DataFrame(rows), data
+    return pd.DataFrame(rows).assign(transition_mode=transition_mode()), data
