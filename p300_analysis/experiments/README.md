@@ -13,8 +13,6 @@
 | [sync_quality_analysis/](sync_quality_analysis/README.md) | Метрики сопоставления EEG-триггеров и JSON-событий |
 | [vep_components/](vep_components/README.md) | Описательный поиск общих компонентов VEP по времени, полярности и топографии |
 | [p300_primary_research/](p300_primary_research/README.md) | Архив: первоначальные версии анализа, P300, TRCA, ICA, xDAWN |
-| `ssvep_12_03_2026/` | Архив: скрипты и ноутбуки анализа SSVEP |
-| `train_task/` | Архив: эксперименты с CCA, выбором каналов и временных окон |
 
 Архивные скрипты не адаптировались к новой структуре и могут содержать
 абсолютные пути.
