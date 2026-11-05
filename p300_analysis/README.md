@@ -91,10 +91,7 @@ X и Y по одному набору людей.
 | `peaks.py` | Поиск пиков и индивидуальных окон |
 | `group_analysis.py` | Показатели испытуемых и нормировка |
 | `plotting.py` | Групповые графики, диагностика пиков и топографии |
-| `primary_research/` | Первоначальные версии анализа и эксперименты |
 | `de_recalculation/` | Пересчёт CIE XYZ → CAM16-UCS → Huang 2015, таблицы и референс |
-| `epoch_count_analysis/` | SNR и корреляции показателей VEP от числа эпох на человека |
-| `sync_quality_analysis/` | Метрики сопоставления EEG-триггеров и JSON-событий |
 | `split_combined_bdf.py` | Разделение общего BDF на записи экспериментов по JSON-времени |
 
 Графики сохраняются в подпапки `results/` по центрам из `SUBJECTS`:
@@ -157,8 +154,8 @@ EPOCH_TRANSITION = "both"  # оба типа переходов
 # EPOCH_TRANSITION = "to_reference"  # Test → Reference
 ```
 
-Настройка действует в основном анализе, `subject_analysis`, `epoch_count_analysis`
-и `vep_components`. Сначала синхронизируются все исходные EEG/JSON-метки,
+Настройка действует в основном анализе, `subject_analysis`, а также в
+`experiments/epoch_count_analysis` и `experiments/vep_components`. Сначала синхронизируются все исходные EEG/JSON-метки,
 затем выполняются очистка и выбор переходов. xDAWN обучается и выбирается
 только по эпохам выбранного режима.
 
@@ -182,5 +179,5 @@ results/0_center/to_reference/epoch_count/
 
 После смены режима запускайте полный расчёт. Старые таблицы с привязкой
 Reference к следующему Test требуют пересчёта; `--plots-only` метки не исправляет.
-Старые результаты и архив `primary_research` не переносятся и не изменяются.
-`sync_quality_analysis` по-прежнему проверяет все исходные метки независимо от режима.
+Старые результаты и архив `experiments/p300_primary_research` не переносятся и не изменяются.
+`experiments/sync_quality_analysis` по-прежнему проверяет все исходные метки независимо от режима.

@@ -6,19 +6,19 @@
 Для записей из `SUBJECTS`:
 
 ```bash
-python p300_analysis/sync_quality_analysis/main.py
+python experiments/sync_quality_analysis/main.py
 ```
 
 Для всех записей одного центра:
 
 ```bash
-python p300_analysis/sync_quality_analysis/main.py --center 1
+python experiments/sync_quality_analysis/main.py --center 1
 ```
 
 Для отдельной записи:
 
 ```bash
-python p300_analysis/sync_quality_analysis/main.py --recording 1:2026_08_17
+python experiments/sync_quality_analysis/main.py --recording 1:2026_08_17
 ```
 
 Результаты сохраняются в
