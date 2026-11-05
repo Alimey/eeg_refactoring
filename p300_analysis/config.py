@@ -3,7 +3,7 @@
 from pathlib import Path
 
 # Сохранение и оформление
-SAVE_FIG = True
+SAVE_FIG = False
 SAVE_DIR = str(Path(__file__).resolve().parent / "results")
 SAVE_DPI = 300
 FIG_NAMES = {
@@ -18,11 +18,12 @@ FIG_NAMES = {
 
 # Испытуемые; компонента выбирается автоматически по раннему ответу и фону.
 SUBJECTS = [
-    (1, 0),
-    (1, 1),
-    (1, 2),
-    (1, 3),
-    (1, 4)
+    (0, 0),
+    (0, 1),
+    (0, 2),
+    (0, 3),
+    (0, 4),
+    (0, 5)
 ]
 
 # Необязательное ручное исключение: {(центр, индекс_записи): номер_компоненты_с_1}.
@@ -49,7 +50,7 @@ TOPO_MAX_COLS = 3
 
 # Подготовка данных и обучение xDAWN
 # "both": оба перехода; "to_test": Reference → Test; "to_reference": Test → Reference.
-EPOCH_TRANSITION = "both"
+EPOCH_TRANSITION = "to_test"
 ALIGN_MAX_ISI_ERR_MS = 25.0
 N_COMPONENTS = 4
 # Окно обучения xDAWN, мс

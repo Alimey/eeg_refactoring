@@ -1,0 +1,162 @@
+[
+  {
+    "time": 143,
+    "participant_answer": 117,
+    "correct_answer": 118
+  },
+  {
+    "time": 239,
+    "participant_answer": 91,
+    "correct_answer": 91
+  },
+  {
+    "time": 376,
+    "participant_answer": 130,
+    "correct_answer": 131
+  },
+  {
+    "time": 528,
+    "participant_answer": 145,
+    "correct_answer": 146
+  },
+  {
+    "time": 641,
+    "participant_answer": 96,
+    "correct_answer": 97
+  },
+  {
+    "time": 771,
+    "participant_answer": 119,
+    "correct_answer": 123
+  },
+  {
+    "time": 923,
+    "participant_answer": 144,
+    "correct_answer": 145
+  },
+  {
+    "time": 1037,
+    "participant_answer": 107,
+    "correct_answer": 109
+  },
+  {
+    "time": 1184,
+    "participant_answer": 139,
+    "correct_answer": 140
+  },
+  {
+    "time": 1337,
+    "participant_answer": 143,
+    "correct_answer": 144
+  },
+  {
+    "time": 1508,
+    "participant_answer": 160,
+    "correct_answer": 161
+  },
+  {
+    "time": 1644,
+    "participant_answer": 125,
+    "correct_answer": 127
+  },
+  {
+    "time": 1793,
+    "participant_answer": 144,
+    "correct_answer": 145
+  },
+  {
+    "time": 1945,
+    "participant_answer": 129,
+    "correct_answer": 129
+  },
+  {
+    "time": 2053,
+    "participant_answer": 101,
+    "correct_answer": 103
+  },
+  {
+    "time": 2202,
+    "participant_answer": 139,
+    "correct_answer": 141
+  },
+  {
+    "time": 2359,
+    "participant_answer": 150,
+    "correct_answer": 150
+  },
+  {
+    "time": 2496,
+    "participant_answer": 125,
+    "correct_answer": 125
+  },
+  {
+    "time": 2611,
+    "participant_answer": 107,
+    "correct_answer": 108
+  },
+  {
+    "time": 2779,
+    "participant_answer": 162,
+    "correct_answer": 163
+  },
+  {
+    "time": 2891,
+    "participant_answer": 105,
+    "correct_answer": 106
+  },
+  {
+    "time": 3035,
+    "participant_answer": 126,
+    "correct_answer": 131
+  },
+  {
+    "time": 3201,
+    "participant_answer": 156,
+    "correct_answer": 156
+  },
+  {
+    "time": 3309,
+    "participant_answer": 100,
+    "correct_answer": 102
+  },
+  {
+    "time": 3426,
+    "participant_answer": 109,
+    "correct_answer": 110
+  },
+  {
+    "time": 3564,
+    "participant_answer": 102,
+    "correct_answer": 102
+  },
+  {
+    "time": 3735,
+    "participant_answer": 149,
+    "correct_answer": 149
+  },
+  {
+    "time": 3836,
+    "participant_answer": 95,
+    "correct_answer": 95
+  },
+  {
+    "time": 3995,
+    "participant_answer": 151,
+    "correct_answer": 151
+  },
+  {
+    "time": 4161,
+    "participant_answer": 154,
+    "correct_answer": 154
+  },
+  {
+    "time": 4309,
+    "participant_answer": 143,
+    "correct_answer": 143
+  },
+  {
+    "time": 4450,
+    "participant_answer": 133,
+    "correct_answer": 133
+  }
+]
