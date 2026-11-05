@@ -9,6 +9,7 @@
 |---|---|
 | [de_recalculation/](de_recalculation/README.md) | Пересчёт CIE XYZ → CAM16-UCS → Huang 2015; таблица dE, которую читает основной анализ |
 | [subject_analysis/](subject_analysis/README.md) | Предварительные графики и таблицы отдельного испытуемого |
+| [contrast_measures/](contrast_measures/README.md) | Амплитуды P100 и N145 от контраста яркости и колбочкового контраста |
 | [epoch_count_analysis/](epoch_count_analysis/README.md) | SNR и корреляции показателей VEP от числа эпох на человека |
 | [sync_quality_analysis/](sync_quality_analysis/README.md) | Метрики сопоставления EEG-триггеров и JSON-событий |
 | [vep_components/](vep_components/README.md) | Описательный поиск общих компонентов VEP по времени, полярности и топографии |

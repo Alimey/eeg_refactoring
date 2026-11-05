@@ -76,16 +76,6 @@ CONTRAST_TABLE = (
 )
 CONTRAST_COLUMN = "dE_CAM16_UCS_Huang2015"
 CONTRAST_LABEL = "Colour difference ΔE"
-# Оси X групповых графиков амплитуд: ключ → столбец таблицы пересчёта или
-# производная величина из contrasts.DERIVED_COLUMNS, подпись и суффикс файла.
-# "dE" — основная ось; для остальных к имени графика добавляется суффикс.
-CONTRAST_AXES = {
-    "dE": dict(column=CONTRAST_COLUMN, label=CONTRAST_LABEL, suffix=""),
-    "luminance": dict(column="luminance_contrast_pct",
-                      label="Luminance contrast |ΔY|/Y (%)", suffix="_vs_luminance"),
-    "cone": dict(column="cone_contrast_pct",
-                 label="Cone contrast √(ΔL²/L²+ΔM²/M²+ΔS²/S²) (%)", suffix="_vs_cone_contrast"),
-}
 
 # Оформление групповых графиков
 AMP_COLOR = "#6A4C93"

@@ -7,7 +7,7 @@ from xdawn import fit_xdawn
 from component_selection import select_component
 from analysis_scope import transition_mode
 from peaks import detect_subject_peak_pair, make_adaptive_peak_windows, extract_local_peak
-from config import (CONTRAST_AXES, CONTRAST_COLUMN, CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, SUBJECTS,
+from config import (CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, SUBJECTS,
                     SUBJECT_COMPONENTS, SUBJECT_PEAK_WINDOW_OVERRIDES)
 
 
@@ -18,11 +18,6 @@ def analyze_subject(center, folder, person_idx=None, epochs=None, contrast_by_ce
     key = center, person_idx
     if contrast_by_cell is None:
         contrast_by_cell = load_subject_contrasts(center, folder)
-    contrast_axes = {
-        key: contrast_by_cell if axis["column"] == CONTRAST_COLUMN
-        else load_subject_contrasts(center, folder, column=axis["column"])
-        for key, axis in CONTRAST_AXES.items()
-    }
     if epochs is None:
         epochs = person_process(center, folder)
     weights, patterns = fit_xdawn(epochs)
@@ -52,7 +47,6 @@ def analyze_subject(center, folder, person_idx=None, epochs=None, contrast_by_ce
             amplitudes[cell], _ = extract_local_peak(mean, times, p_window, sign, +1, p_time)
             negative[cell], _ = extract_local_peak(mean, times, n_window, sign, -1, n_time)
     result = dict(label=folder, center=center, component=component, contrast=contrast_by_cell,
-                  contrast_axes=contrast_axes,
                   transition_mode=transition_mode(),
                   amp=amplitudes, neg_amp=negative, epoch_counts=counts)
     diagnostics = dict(label=folder, center=center, times=times, erp=erp * sign,
@@ -118,13 +112,8 @@ def subject_value(rec, field, d, c):
     return float(np.mean(values)) if values else np.nan
 
 
-def with_contrast_axis(subject_results, key):
-    """Копии результатов, у которых ось X ("contrast") заменена мерой CONTRAST_AXES[key]."""
-    return [dict(rec, contrast=rec["contrast_axes"][key]) for rec in subject_results]
-
-
 def subject_contrast(rec, field, d, c):
-    """dE (или мера текущей оси X) для тех же условий, что и показатель человека."""
+    """dE для тех же условий, из которых получен показатель человека."""
     if d is not None:
         return rec["contrast"][(d, c)]
     values = [
