@@ -46,9 +46,12 @@ class SubjectTests(unittest.TestCase):
             self.assertTrue({"p100_amplitude_by_direction.png", "n145_amplitude_by_direction.png",
                              "p100_amplitude_pooled.png", "n145_amplitude_pooled.png",
                              "component_candidates.png", "component_selection.csv", "xdawn_topography.png"} <= files)
+            self.assertTrue({"p100_amplitude_pooled_vs_luminance.png",
+                             "n145_amplitude_by_direction_vs_cone_contrast.png"} <= files)
             self.assertFalse(any("latency" in name for name in files))
             table = pd.read_csv(folder / "amplitudes.csv")
             self.assertEqual(len(table), 20)
+            self.assertTrue({"x_dE", "x_luminance", "x_cone"} <= set(table.columns))
             np.testing.assert_allclose(table.p100_plot, table.p100_uv / table.p100_uv.abs().mean())
             np.testing.assert_allclose(table.n145_plot, table.n145_uv / table.n145_uv.abs().mean())
             self.assertTrue((table.n_epochs == 40).all())

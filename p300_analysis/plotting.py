@@ -8,13 +8,14 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import FormatStrFormatter
 import matplotlib.patheffects as pe
 from scipy import stats
-from group_analysis import subject_contrast, subject_value
+from group_analysis import subject_contrast, subject_value, with_contrast_axis
 from component_selection import remove_latency_figures
 from analysis_scope import result_directory, transition_title
 from config import (
     AMP_COLOR,
     AMP_NORM,
     CONTRASTS,
+    CONTRAST_AXES,
     CONTRAST_LABEL,
     DIRECTIONS,
     FIG_NAMES,
@@ -103,19 +104,20 @@ def clip_to_head(ax, im, cn, sphere):
                 coll.set_clip_path(clip)
 
 
-def figure_path(key, n_subjects):
-    """Путь графика в подпапке центра, выбранного в SUBJECTS."""
+def figure_path(key, n_subjects, suffix=""):
+    """Путь графика в подпапке центра, выбранного в SUBJECTS; suffix — перед расширением."""
     fields = {"n": n_subjects, "norm": AMP_NORM}
     centers = {center for center, _ in SUBJECTS}
     folder = f"{next(iter(centers))}_center" if len(centers) == 1 else "combined_centers"
-    return result_directory(SAVE_DIR.format(**fields), folder) / FIG_NAMES[key].format(**fields)
+    name = Path(FIG_NAMES[key].format(**fields))
+    return result_directory(SAVE_DIR.format(**fields), folder) / f"{name.stem}{suffix}{name.suffix}"
 
 
-def save_figure(fig, key, n_subjects, tight=True):
+def save_figure(fig, key, n_subjects, tight=True, suffix=""):
     """Сохраняет фигуру, создавая папку при необходимости."""
     if not SAVE_FIG:
         return
-    path = figure_path(key, n_subjects)
+    path = figure_path(key, n_subjects, suffix)
     path.parent.mkdir(parents=True, exist_ok=True)
     bbox = "tight" if tight else None
     fig.savefig(path, dpi=SAVE_DPI, bbox_inches=bbox)
@@ -153,7 +155,7 @@ def fit_and_annotate(ax, points_x, points_y, label, title_prefix=None):
         annotation_fontsize = 7 * POSTER_FONT_SCALE
     else:
         annotation = (
-            f"y = {fit.slope:+.4g}·dE {fit.intercept:+.4g}\n"
+            f"y = {fit.slope:+.4g}·x {fit.intercept:+.4g}\n"
             f"Pearson r = {fit.rvalue:+.2f} (p = {fit.pvalue:.3g}), R² = {fit.rvalue ** 2:.2f}\n"
             f"Spearman ρ = {rho:+.2f} (p = {rho_p:.3g})"
         )
@@ -194,8 +196,8 @@ def fit_and_annotate(ax, points_x, points_y, label, title_prefix=None):
 
 
 def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_label,
-                       panels=None, individual=False):
-    """Полотно с зависимостью меры от контраста."""
+                       panels=None, individual=False, xlabel=CONTRAST_LABEL):
+    """Полотно с зависимостью меры от контраста (ось X — rec["contrast"])."""
     cmap = plt.get_cmap(SUBJECT_CMAP)
     subject_colors = {rec["label"]: cmap(i % cmap.N) for i, rec in enumerate(subject_results)}
     line_scale = POSTER_LINE_SCALE if POSTER_MODE else 1.0
@@ -204,13 +206,19 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
     SUBJECT_LINE_WIDTH = 1.0 * line_scale
     panels = DIRECTIONS if panels is None else panels
     single = len(panels) == 1
-    contrast_values = [
-        value for rec in subject_results
-        for (direction, nominal), value in rec["contrast"].items()
-        if nominal in CONTRASTS and (None in panels or direction in panels)
-    ]
-    x_min, x_max = min(contrast_values), max(contrast_values)
-    x_padding = max(0.08 * (x_max - x_min), 0.1)
+    def x_range(panel):
+        values = [
+            value for rec in subject_results
+            for (direction, nominal), value in rec["contrast"].items()
+            if nominal in CONTRASTS and (panel is None or direction == panel)
+        ]
+        return min(values), max(values)
+
+    # Общая ось X, если диапазоны панелей совпадают (как у dE); иначе — своя у каждой.
+    x_ranges = [x_range(panel) for panel in panels]
+    shared_x = np.allclose(x_ranges, x_ranges[0], rtol=0.05, atol=1e-9)
+    if shared_x:
+        x_ranges = [(min(r[0] for r in x_ranges), max(r[1] for r in x_ranges))] * len(panels)
 
     if single:
         fig, axes = plt.subplots(
@@ -298,10 +306,12 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
             ax.set_title(title, loc="left", pad=8,
                          fontsize=11 * (POSTER_FONT_SCALE if POSTER_MODE else 1.0),
                          color="#333333")
-        if xs:
+        x_min, x_max = x_ranges[pos]
+        x_padding = max(0.08 * (x_max - x_min), 0.1 if shared_x else 0.01)
+        if xs and shared_x:
             ax.set_xticks(xs)
-        ax.xaxis.set_major_formatter(FormatStrFormatter("%.1f"))
-        ax.tick_params(axis="x", labelbottom=single or pos >= 2)
+            ax.xaxis.set_major_formatter(FormatStrFormatter("%.1f"))
+        ax.tick_params(axis="x", labelbottom=single or pos >= 2 or not shared_x)
         ax.set_xlim(x_min - x_padding, x_max + x_padding)
         ax.grid(True, axis="y", linewidth=0.6, color="#DDDDDD", alpha=0.9)
         ax.set_axisbelow(True)
@@ -328,7 +338,7 @@ def plot_group_measure(subject_results, field, ylabel, suptitle, color, legend_l
         ncol=min(len(handles), 2 if single else 3), frameon=False,
         fontsize=7 * font_scale if POSTER_MODE else 9,
     )
-    x_label = fig.supxlabel(CONTRAST_LABEL, y=0.1,
+    x_label = fig.supxlabel(xlabel, y=0.1,
                            fontsize=9 * font_scale, color="#444444")
     fig.supylabel(ylabel, fontsize=9 * font_scale, color="#444444")
     fig.suptitle(suptitle, fontsize=9 * font_scale if POSTER_MODE else 13,
@@ -451,14 +461,17 @@ def plot_results(subject_results, peak_diagnostics, topo_entries):
         ("amp", "amplitude", amp_label, "P100 Amplitude", AMP_COLOR),
         ("neg_amp", "neg_amplitude", amp_label, "N145 Amplitude", NEG_COLOR),
     ]
-    for field, key, ylabel, title, color in measures:
-        for panels, suffix in ((None, ""), ([None], "_pooled")):
-            fig = plot_group_measure(
-                subject_results, field, ylabel,
-                f"{title} — {n_subjects} subjects\n{transition_title()}",
-                color, "Mean across subjects (±SD)", panels=panels,
-            )
-            save_figure(fig, key + suffix, n_subjects, tight=not POSTER_MODE)
+    for axis_key, axis in CONTRAST_AXES.items():
+        axis_results = with_contrast_axis(subject_results, axis_key)
+        for field, key, ylabel, title, color in measures:
+            for panels, suffix in ((None, ""), ([None], "_pooled")):
+                fig = plot_group_measure(
+                    axis_results, field, ylabel,
+                    f"{title} — {n_subjects} subjects\n{transition_title()}",
+                    color, "Mean across subjects (±SD)", panels=panels, xlabel=axis["label"],
+                )
+                save_figure(fig, key + suffix, n_subjects, tight=not POSTER_MODE,
+                            suffix=axis["suffix"])
     save_figure(plot_peak_diagnostics(peak_diagnostics), "peak_diagnostics", n_subjects)
     save_figure(plot_peak_diagnostics(peak_diagnostics, annotate_peaks=True),
                 "peak_diagnostics_annotated", n_subjects)
