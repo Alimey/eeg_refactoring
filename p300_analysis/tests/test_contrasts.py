@@ -21,7 +21,7 @@ import numpy as np
 from scipy import stats
 
 from config import CONTRASTS, CONTRAST_TABLE, DIRECTIONS
-from contrasts import load_subject_contrasts
+from contrasts import cone_contrast_pct, load_subject_contrasts, luminance_contrast_pct
 from group_analysis import subject_contrast, subject_value
 import plotting
 
@@ -41,6 +41,21 @@ class ContrastTests(unittest.TestCase):
             writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
+
+    def test_luminance_and_cone_contrast(self):
+        center = dict(center_X=28.459215, center_Y=30.0, center_Z=32.175227)
+        self.assertAlmostEqual(cone_contrast_pct(dict(center, test_X=28.459215,
+                                                      test_Y=30.0, test_Z=32.175227)), 0.)
+        # Равномерное масштабирование XYZ даёт одинаковый контраст всех колбочек.
+        scaled = dict(center, test_X=28.459215 * 1.1, test_Y=33.0, test_Z=32.175227 * 1.1)
+        self.assertAlmostEqual(luminance_contrast_pct(scaled), 10.)
+        self.assertAlmostEqual(cone_contrast_pct(scaled), 10. * np.sqrt(3))
+        luminance = load_subject_contrasts(1, "2026_08_03", column="luminance_contrast_pct")
+        cone = load_subject_contrasts(1, "2026_08_03", column="cone_contrast_pct")
+        for direction in DIRECTIONS:
+            values = [cone[(direction, c)] for c in CONTRASTS]
+            self.assertTrue(np.all(np.diff(values) > 0))
+        self.assertLess(luminance[("+b", 15)], luminance[("+a", 15)])
 
     def test_lookup_uses_center_recording_direction_and_level(self):
         gray = load_subject_contrasts(0, "2026_07_24")

@@ -9,7 +9,7 @@
 Из корня репозитория:
 
 ```bash
-python p300_analysis/epoch_count_analysis/main.py --center 0
+python experiments/epoch_count_analysis/main.py --center 0
 ```
 
 Для первого центра — `--center 1`. Без `--center` используется `SUBJECTS`
@@ -175,7 +175,7 @@ results/0_center/<режим>/epoch_count/correlation_loss_<amp|neg_amp>_by_epoc
 Обновить графики из готовых таблиц:
 
 ```bash
-python p300_analysis/epoch_count_analysis/main.py --center 0 --plots-only
+python experiments/epoch_count_analysis/main.py --center 0 --plots-only
 ```
 
 ## Если точек мало
@@ -183,7 +183,7 @@ python p300_analysis/epoch_count_analysis/main.py --center 0 --plots-only
 Проверить число эпох после загрузки и сопоставления меток:
 
 ```bash
-python p300_analysis/epoch_count_analysis/main.py --center 1 --counts-only
+python experiments/epoch_count_analysis/main.py --center 1 --counts-only
 ```
 
 Результат — `results/1_center/<режим>/epoch_count/epoch_counts.csv`, в том числе строки

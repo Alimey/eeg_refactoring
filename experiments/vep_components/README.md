@@ -9,8 +9,8 @@
 Из корня репозитория, в окружении основного анализа:
 
 ```bash
-python p300_analysis/vep_components/main.py --center 0
-python p300_analysis/vep_components/main.py --center 1
+python experiments/vep_components/main.py --center 0
+python experiments/vep_components/main.py --center 1
 ```
 
 `--center` выбирает все записи центра из `DATA_FOLDERS_DICT` основного `config.py`.

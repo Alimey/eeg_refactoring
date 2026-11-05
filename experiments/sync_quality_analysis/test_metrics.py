@@ -1,6 +1,11 @@
+from pathlib import Path
+import sys
 import unittest
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "p300_analysis"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from event_alignment import Alignment
 from sync_quality_analysis.metrics import synchronization_metrics
