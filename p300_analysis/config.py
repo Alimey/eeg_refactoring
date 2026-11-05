@@ -71,7 +71,7 @@ FILE_NAMES = {
 CONTRASTS = [3, 6, 9, 12, 15]
 DIRECTIONS = ["+a", "-a", "+b", "-b"]
 CONTRAST_TABLE = (
-    Path(__file__).resolve().parent / "de_recalculation" / "tables"
+    Path(__file__).resolve().parent / "experiments" / "de_recalculation" / "tables"
     / "contrasts_cam16_huang2015.csv"
 )
 CONTRAST_COLUMN = "dE_CAM16_UCS_Huang2015"

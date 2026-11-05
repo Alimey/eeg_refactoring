@@ -70,13 +70,13 @@ BDF-файлы и результаты запусков исключены из 
   фундаменталам Smith & Pokorny из XYZ, файлы `*_vs_cone_contrast.png`.
 
 Если диапазоны оси X у направлений различаются, у каждой панели своя шкала.
-В `subject_analysis` эти меры сохраняются в столбцы `x_luminance`, `x_cone`.
+В `experiments/subject_analysis` эти меры сохраняются в столбцы `x_luminance`, `x_cone`.
 При объединении направлений dE и показатель усредняются по одним и тем же
 доступным направлениям каждого человека. Групповая точка использует средние
 X и Y по одному набору людей.
 При изменении исходных таблиц цветов нужно заново выполнить
-`python de_recalculation/recalculate.py` из `p300_analysis`.
-Для пересчёта нужны зависимости из `de_recalculation/requirements.txt`;
+`python experiments/de_recalculation/recalculate.py` из `p300_analysis`.
+Для пересчёта нужны зависимости из `experiments/de_recalculation/requirements.txt`;
 основной анализ читает уже готовую таблицу без импорта `colour-science`.
 
 Триггеры сопоставляются с JSON до применения правил удаления событий.
@@ -99,11 +99,10 @@ X и Y по одному набору людей.
 | `event_filtering.py` | Очистка событий JSON |
 | `xdawn.py` | Обучение xDAWN |
 | `component_selection.py` | Автоматический выбор компоненты по раннему ответу и фону |
-| `subject_analysis/` | Предварительные графики и таблицы отдельного испытуемого |
 | `peaks.py` | Поиск пиков и индивидуальных окон |
 | `group_analysis.py` | Показатели испытуемых и нормировка |
 | `plotting.py` | Групповые графики, диагностика пиков и топографии |
-| `de_recalculation/` | Пересчёт CIE XYZ → CAM16-UCS → Huang 2015, таблицы и референс |
+| `experiments/` | Исследования: пересчёт dE, отдельные испытуемые, SNR, синхронизация, компоненты VEP, архив ([README](experiments/README.md)) |
 | `split_combined_bdf.py` | Разделение общего BDF на записи экспериментов по JSON-времени |
 
 Графики сохраняются в подпапки `results/` по центрам из `SUBJECTS`:
@@ -128,12 +127,12 @@ X и Y по одному набору людей.
 Из корня репозитория:
 
 ```bash
-python p300_analysis/subject_analysis/main.py --center 0 --recording 2026_08_06_1
+python p300_analysis/experiments/subject_analysis/main.py --center 0 --recording 2026_08_06_1
 ```
 
 Без `--recording` обрабатываются все записи выбранного центра по отдельности.
 Результаты: `results/<центр>_center/<режим>/subjects/<запись>/`.
-Подробнее: [subject_analysis/README.md](subject_analysis/README.md).
+Подробнее: [experiments/subject_analysis/README.md](experiments/subject_analysis/README.md).
 
 ## Автоматический выбор xDAWN
 
@@ -166,8 +165,8 @@ EPOCH_TRANSITION = "both"  # оба типа переходов
 # EPOCH_TRANSITION = "to_reference"  # Test → Reference
 ```
 
-Настройка действует в основном анализе, `subject_analysis`, а также в
-`experiments/epoch_count_analysis` и `experiments/vep_components`. Сначала синхронизируются все исходные EEG/JSON-метки,
+Настройка действует в основном анализе и в `experiments/subject_analysis`,
+`experiments/epoch_count_analysis`, `experiments/vep_components`. Сначала синхронизируются все исходные EEG/JSON-метки,
 затем выполняются очистка и выбор переходов. xDAWN обучается и выбирается
 только по эпохам выбранного режима.
 

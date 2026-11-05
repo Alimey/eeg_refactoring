@@ -55,17 +55,7 @@
     },
     {
       "path": "center_0/2026_08_17/P300_measured_contrasts.csv",
-      "sha256": "388ddcd212d46292b16174d6f9f7d2e5b05afba79c312d63a3e15b3f7ad48a83",
-      "rows": 20
-    },
-    {
-      "path": "center_0/2026_10_26/P300_measured_contrasts.csv",
-      "sha256": "6b402b3d3db01ccf1164bc66df7a0043e34b830f8e714cadcc54fef1ce25da1a",
-      "rows": 20
-    },
-    {
-      "path": "center_0/2026_10_30/P300_measured_contrasts.csv",
-      "sha256": "ae64e9151ef5e8a575d15e9cb0336aaa161e57356eec0fbe6f706abe31825aaf",
+      "sha256": "e71fc217cccda9725b068b58279dc4ea3893a060b4c7464f6e30c05fb3ab0a8d",
       "rows": 20
     },
     {
@@ -107,11 +97,6 @@
       "path": "center_1/2026_10_26/P300_measured_contrasts.csv",
       "sha256": "2bbb58e2393b43f8473490ec5f17314bd4ea7630b5471d9b9525f4b5f82748f8",
       "rows": 20
-    },
-    {
-      "path": "center_1/2026_10_26/P300_measured_contrasts.csv",
-      "sha256": "1be8f962515eae875bea1c6cbdc5b8f471ce8614840a2f43256d7f66ff991262",
-      "rows": 20
     }
   ],
   "recordings": 14,
@@ -130,7 +115,7 @@
   },
   "implementation_sha256": {
     "cam16.py": "33fa3ed889bc761a9d82cfeec25263e642e35079b25084eb7dec8d9f0f20a23f",
-    "recalculate.py": "02c019c634827b290f22c5c34012adde2673175dbefe544616bc66c083bee756"
+    "recalculate.py": "34b792cdcf53db8239c4bf4d269ef31ba13150d3aca083cef6b9302dac682875"
   },
   "notes": [
     "Recalculation does not overwrite original CSV/JSON or EEG epochs.",

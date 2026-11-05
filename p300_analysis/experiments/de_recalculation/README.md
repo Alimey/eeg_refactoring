@@ -48,8 +48,8 @@ L_A и Y_b — разные параметры. При принятом бело
 Из корня репозитория:
 
 ```bash
-python -m pip install -r p300_analysis/de_recalculation/requirements.txt
-python p300_analysis/de_recalculation/recalculate.py
+python -m pip install -r p300_analysis/experiments/de_recalculation/requirements.txt
+python p300_analysis/experiments/de_recalculation/recalculate.py
 ```
 
 Параметры `--data-dir` и `--output-dir` позволяют выбрать другие папки.
@@ -116,7 +116,7 @@ CAM16 при Y_b = 100 и CAM02 при Y_b = 20; это не итоговые з
 Условия выбраны из его варианта `VC_PROGRAM`: L_A = 20, Y_b = 20.
 
 ```bash
-python -m unittest discover -s p300_analysis/de_recalculation -p 'test_*.py' -v
+python -m unittest discover -s p300_analysis/experiments/de_recalculation -p 'test_*.py' -v
 ```
 
 Проверяются совпадение с референсом на всех исходных XYZ, контрольные

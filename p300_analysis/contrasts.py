@@ -58,7 +58,7 @@ def load_subject_contrasts(center, recording, table_path=CONTRAST_TABLE,
                            column=CONTRAST_COLUMN, data_dir=BASE_DATA_DIR):
     """Загружает dE (или другую меру контраста) по центру, записи, направлению и метке."""
     table_path = Path(table_path)
-    command = "python de_recalculation/recalculate.py"
+    command = "python experiments/de_recalculation/recalculate.py"
     if not table_path.is_file():
         raise FileNotFoundError(
             f"Нет таблицы пересчитанных dE: {table_path}. Выполните {command}"

@@ -3,13 +3,13 @@
 Запуск одной записи из корня репозитория:
 
 ```bash
-python p300_analysis/subject_analysis/main.py --center 0 --recording 2026_08_06_1
+python p300_analysis/experiments/subject_analysis/main.py --center 0 --recording 2026_08_06_1
 ```
 
 Все записи центра по отдельности:
 
 ```bash
-python p300_analysis/subject_analysis/main.py --center 1
+python p300_analysis/experiments/subject_analysis/main.py --center 1
 ```
 
 Нужны `rec.bdf`, `timestamps.json` и актуальные пересчитанные контрасты.

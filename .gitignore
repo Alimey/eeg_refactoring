@@ -210,5 +210,5 @@ __marimo__/
 
 # EEG analysis outputs
 /p300_analysis/**/results/
-/experiments/p300_primary_research/redacted.zip
-/experiments/**/results/
+/p300_analysis/experiments/p300_primary_research/redacted.zip
+/p300_analysis/experiments/**/results/
