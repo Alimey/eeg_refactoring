@@ -10,7 +10,7 @@
     "white_XYZ": [
       96.72062750333778,
       100.0,
-      81.42801513128616
+      81.42801513128617
     ],
     "discount_illuminant": false,
     "domain_range_scale": "reference",
@@ -23,34 +23,34 @@
     }
   },
   "versions": {
-    "colour-science": "0.4.6",
-    "numpy": "2.2.6"
+    "colour-science": "0.4.7",
+    "numpy": "2.5.3"
   },
   "input_source": "CIE XYZ columns from P300_measured_contrasts.csv",
   "source_files": [
     {
       "path": "center_0/2026_07_24/P300_measured_contrasts.csv",
-      "sha256": "9d1facf8b61bdbc6403e5bd101f3acfe6b7899db618a64dd2df55eb178841d3f",
+      "sha256": "3b84d4f3b80fb4a3e0d94abfe28b0e3179f5f7a429a8ed5c9a261cb939f93866",
       "rows": 20
     },
     {
       "path": "center_0/2026_07_31_1/P300_measured_contrasts.csv",
-      "sha256": "03e874096e0520fbf1467be86b4944ee21d2b34cfd90209c839b8de71e97cc8e",
+      "sha256": "bc1142de344ad6a5071f8eca27760cc1a0dd279906cb5373b3d88f4c7b48493c",
       "rows": 20
     },
     {
       "path": "center_0/2026_07_31_2/P300_measured_contrasts.csv",
-      "sha256": "03e874096e0520fbf1467be86b4944ee21d2b34cfd90209c839b8de71e97cc8e",
+      "sha256": "bc1142de344ad6a5071f8eca27760cc1a0dd279906cb5373b3d88f4c7b48493c",
       "rows": 20
     },
     {
       "path": "center_0/2026_08_06_1/P300_measured_contrasts.csv",
-      "sha256": "03e874096e0520fbf1467be86b4944ee21d2b34cfd90209c839b8de71e97cc8e",
+      "sha256": "bc1142de344ad6a5071f8eca27760cc1a0dd279906cb5373b3d88f4c7b48493c",
       "rows": 20
     },
     {
       "path": "center_0/2026_08_06_2/P300_measured_contrasts.csv",
-      "sha256": "03e874096e0520fbf1467be86b4944ee21d2b34cfd90209c839b8de71e97cc8e",
+      "sha256": "bc1142de344ad6a5071f8eca27760cc1a0dd279906cb5373b3d88f4c7b48493c",
       "rows": 20
     },
     {
@@ -59,33 +59,48 @@
       "rows": 20
     },
     {
+      "path": "center_0/2026_10_26/P300_measured_contrasts.csv",
+      "sha256": "7fdb7b8bf1bca4649ef12659f3923cf3d0e8fd4eba5eb574e4eaad166f71b23c",
+      "rows": 20
+    },
+    {
+      "path": "center_0/2026_10_30/P300_measured_contrasts.csv",
+      "sha256": "4ee92e655a8fcd0d31f42fad9490e27ddbdea507f94acc16bcbefc1276770469",
+      "rows": 20
+    },
+    {
       "path": "center_1/2026_08_03/P300_measured_contrasts.csv",
-      "sha256": "8bbfeba5a3a681ee2d42f63bbf38b58a67df15edbeef4e88177b255042f86aa1",
+      "sha256": "f51000294c1590cb41336226ac602906a42f6e17ca241928d61d249c7f19c4b5",
       "rows": 20
     },
     {
       "path": "center_1/2026_08_08/P300_measured_contrasts.csv",
-      "sha256": "8bbfeba5a3a681ee2d42f63bbf38b58a67df15edbeef4e88177b255042f86aa1",
+      "sha256": "f51000294c1590cb41336226ac602906a42f6e17ca241928d61d249c7f19c4b5",
       "rows": 20
     },
     {
       "path": "center_1/2026_08_10/P300_measured_contrasts.csv",
-      "sha256": "8bbfeba5a3a681ee2d42f63bbf38b58a67df15edbeef4e88177b255042f86aa1",
+      "sha256": "f51000294c1590cb41336226ac602906a42f6e17ca241928d61d249c7f19c4b5",
       "rows": 20
     },
     {
       "path": "center_1/2026_08_11/P300_measured_contrasts.csv",
-      "sha256": "8c3f744d36282f914d51c791b32ac6a4074676b8244eff8f8753bcd62e03c646",
+      "sha256": "da8ffd0c6736f133ee879eb480bab6fe715a659212f75785db3b31f3a672634a",
       "rows": 20
     },
     {
       "path": "center_1/2026_08_17/P300_measured_contrasts.csv",
-      "sha256": "8bbfeba5a3a681ee2d42f63bbf38b58a67df15edbeef4e88177b255042f86aa1",
+      "sha256": "f51000294c1590cb41336226ac602906a42f6e17ca241928d61d249c7f19c4b5",
+      "rows": 20
+    },
+    {
+      "path": "center_1/2026_10_26/P300_measured_contrasts.csv",
+      "sha256": "2bbb58e2393b43f8473490ec5f17314bd4ea7630b5471d9b9525f4b5f82748f8",
       "rows": 20
     }
   ],
-  "recordings": 11,
-  "rows": 220,
+  "recordings": 14,
+  "rows": 280,
   "reference": {
     "archive": "python_dE_Huang2015.zip",
     "archive_sha256": "5fa76f37509b5c6b50d3f6baaf5be2310d991969edef46b38e045fd7599e5940",
@@ -93,13 +108,14 @@
     "correction_function": "reference.check_gamut_Huang2015.raw_to_corrected",
     "viewing_conditions": "reference.check_gamut_Huang2015.CONDITIONS['VC_PROGRAM']",
     "files": {
-      "check_gamut_Huang2015.py": "a10a53e20d8918b4f7be5bad5da27de11e31c1ccfeac43d39abb0397259f9a97",
-      "col_Huang2015.py": "e09a965fdc340d404c4811cb893a255905a769feba90a8dd2e5232d1331a0f44"
+      "check_gamut_Huang2015.py": "1a26b44c74a3895a61e8bb24e123b604035b796973f00d522d6a5acc4e700947",
+      "col_Huang2015.py": "b9778a5a09cc1bdd359ca7119aec5710fd1ef9615d896fa4572242589fa74b6d",
+      "plot_measured_gamut.py": "34e03757f5872be45cce1acef8c704068c89b216509987a7b6a0eda2446d5db9"
     }
   },
   "implementation_sha256": {
-    "cam16.py": "8e888809a8bd39bf8ac50297e43df628b90138e4741973e1bdc75d4386efdad9",
-    "recalculate.py": "de15739288b553bade8817b735bd89904f5e89ca95245b816af0b0f5f547dda0"
+    "cam16.py": "33fa3ed889bc761a9d82cfeec25263e642e35079b25084eb7dec8d9f0f20a23f",
+    "recalculate.py": "02c019c634827b290f22c5c34012adde2673175dbefe544616bc66c083bee756"
   },
   "notes": [
     "Recalculation does not overwrite original CSV/JSON or EEG epochs.",
