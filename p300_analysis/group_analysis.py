@@ -54,6 +54,7 @@ def analyze_subject(center, folder, person_idx=None, epochs=None, contrast_by_ce
                        p100_template=p_time, neg_template=n_time,
                        p100_window=p_window, neg_window=n_window,
                        component=component, component_scores=scores,
+                       spatial_filter=weights[comp_idx], sign=sign,
                        candidate_erps=candidate_erps, patterns=patterns, info=epochs.info.copy())
     topography = (f"{folder} (comp {component})", patterns[comp_idx] * sign, epochs.info.copy())
     return result, diagnostics, topography

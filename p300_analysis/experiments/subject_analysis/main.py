@@ -20,12 +20,14 @@ from analysis_scope import configure_experiment, result_directory, transition_ti
 from group_analysis import analyze_subject, normalize_amplitudes, subject_contrast, subject_value
 from subject_analysis import settings as cfg
 from subject_analysis.settings import DPI, RESULTS_DIR
+from subject_analysis.cells import cell_diagnostics, plot_cell_waveforms
+from data_loading import person_process
 from plotting import (apply_plot_style, plot_group_measure, plot_peak_diagnostics,
                       plot_topographies, save_component_diagnostics)
 
 
 
-def save_subject(result, diagnostic, topography, output_root, normalization=AMP_NORM):
+def save_subject(result, diagnostic, topography, output_root, normalization=AMP_NORM, epochs=None):
     folder = result_directory(output_root, int(result["center"])) / result["label"]
     folder.mkdir(parents=True, exist_ok=True)
     remove_latency_figures(folder)
@@ -68,6 +70,17 @@ def save_subject(result, diagnostic, topography, output_root, normalization=AMP_
         fig.savefig(folder / "xdawn_topography.png", dpi=DPI, bbox_inches="tight")
         plt.close(fig)
     save_component_diagnostics(diagnostic, folder)
+    if epochs is not None:
+        cells, waves = cell_diagnostics(epochs, diagnostic, result["contrast"])
+        cells.to_csv(folder / "cells.csv", index=False)
+        fig = plot_cell_waveforms(cells, waves, diagnostic, title)
+        fig.savefig(folder / "cell_waveforms.png", dpi=DPI)
+        plt.close(fig)
+        flagged = cells[cells.p100_suspicious | cells.n145_suspicious]
+        for row in flagged.itertuples():
+            print(f"  Проверить ячейку {row.direction}, dE {row.dE:.1f}: "
+                  f"P100 {row.p100_uv:.2f} мкВ (z = {row.p100_z:+.1f}), "
+                  f"N145 {row.n145_uv:.2f} мкВ (z = {row.n145_z:+.1f}), эпох {row.n_epochs}", flush=True)
     print(f"Результаты испытуемого: {folder}", flush=True)
     return folder
 
@@ -93,9 +106,10 @@ def main():
     errors = []
     for center, recording in recordings:
         try:
-            result, diagnostic, topography = analyze_subject(center, recording)
+            epochs = person_process(center, recording)
+            result, diagnostic, topography = analyze_subject(center, recording, epochs=epochs)
             save_subject(result, diagnostic, topography, args.output_dir,
-                         normalization=None if args.raw_amplitudes else AMP_NORM)
+                         normalization=None if args.raw_amplitudes else AMP_NORM, epochs=epochs)
         except (FileNotFoundError, ValueError, RuntimeError) as error:
             errors.append(f"{recording}: {error}")
             print(f"ОШИБКА: {errors[-1]}", flush=True)
