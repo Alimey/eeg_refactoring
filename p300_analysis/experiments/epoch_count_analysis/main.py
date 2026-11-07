@@ -12,7 +12,7 @@ import matplotlib
 matplotlib.use("Agg")
 import pandas as pd
 
-from config import DATA_FOLDERS_DICT, SAVE_DIR
+from config import DATA_FOLDERS_DICT
 from contrasts import load_subject_contrasts
 from data_loading import person_process
 from component_selection import remove_latency_figures
@@ -25,10 +25,13 @@ from epoch_count_analysis.losses import correlation_losses
 from epoch_count_analysis.plots import plot_correlations, plot_snr
 from epoch_count_analysis.settings import SETTINGS, SUBJECTS
 
+# Результаты эксперимента хранятся в его собственной папке.
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
+
 
 def analyze_subject(center, person_index, output_root, settings):
     recording = DATA_FOLDERS_DICT[center][person_index]
-    folder = result_directory(output_root, int(center)) / "epoch_count" / recording
+    folder = result_directory(output_root, int(center)) / recording
     contrasts = load_subject_contrasts(center, recording)
     print(f"\n=== Число эпох: center {center} / {recording} ===", flush=True)
     print("  Загрузка и предобработка записи", flush=True)
@@ -43,7 +46,7 @@ def analyze_subject(center, person_index, output_root, settings):
     return summary, data
 
 
-def run(subjects=SUBJECTS, output_root=SAVE_DIR, settings=SETTINGS, plots_only=False):
+def run(subjects=SUBJECTS, output_root=RESULTS_DIR, settings=SETTINGS, plots_only=False):
     settings.validate()
     summaries, errors = [], []
     group_data, failed_centers = {}, set()
@@ -51,7 +54,7 @@ def run(subjects=SUBJECTS, output_root=SAVE_DIR, settings=SETTINGS, plots_only=F
         recording = DATA_FOLDERS_DICT[center][person_index]
         try:
             if plots_only:
-                folder = result_directory(output_root, int(center)) / "epoch_count" / recording
+                folder = result_directory(output_root, int(center)) / recording
                 summary = pd.read_csv(folder / "summary.csv")
                 plot_snr(summary, folder, settings)
                 print(f"График обновлён: {folder}", flush=True)
@@ -64,7 +67,7 @@ def run(subjects=SUBJECTS, output_root=SAVE_DIR, settings=SETTINGS, plots_only=F
             errors.append(f"center {center} / {recording}: {error}")
             print(f"ОШИБКА: {errors[-1]}", flush=True)
     for center in sorted({c for c, _ in subjects}):
-        folder = result_directory(output_root, int(center)) / "epoch_count"
+        folder = result_directory(output_root, int(center))
         remove_latency_figures(folder)
         counts = [record["epoch_counts"] for record in group_data.get(center, []) if "epoch_counts" in record]
         if counts:
@@ -141,7 +144,7 @@ def count_only(subjects, output_root, settings):
     for center in sorted({c for c, _ in subjects}):
         frames = [table for table in tables if int(table.center.iloc[0]) == center]
         if frames:
-            folder = result_directory(output_root, int(center)) / "epoch_count"
+            folder = result_directory(output_root, int(center))
             folder.mkdir(parents=True, exist_ok=True)
             pd.concat(frames, ignore_index=True).to_csv(folder / "epoch_counts.csv", index=False)
             print(f"Таблица: {folder / 'epoch_counts.csv'}", flush=True)
@@ -152,7 +155,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--center", type=int, choices=sorted(DATA_FOLDERS_DICT))
     parser.add_argument("--repeats", type=int, default=SETTINGS.repeats)
-    parser.add_argument("--output-dir", type=Path, default=Path(SAVE_DIR))
+    parser.add_argument("--output-dir", type=Path, default=Path(RESULTS_DIR))
     parser.add_argument("--plots-only", action="store_true", help="Обновить графики из готовых CSV")
     parser.add_argument("--counts-only", action="store_true", help="Только подсчитать эпохи, без xDAWN и SNR")
     args = parser.parse_args()

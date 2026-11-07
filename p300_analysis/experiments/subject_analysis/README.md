@@ -16,7 +16,7 @@ python p300_analysis/experiments/subject_analysis/main.py --center 1
 Список записей центра берётся из `config.py`. Одну новую запись можно указать
 через `--recording`, не добавляя её в `SUBJECTS`.
 
-Результаты: `p300_analysis/results/<центр>_center/<режим>/subjects/<запись>/`.
+Результаты: `p300_analysis/experiments/subject_analysis/results/<центр>_center/<режим>/<запись>/`.
 
 | Файл | Содержание |
 |---|---|

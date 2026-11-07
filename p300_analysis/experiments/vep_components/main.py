@@ -12,12 +12,15 @@ import mne
 import numpy as np
 import pandas as pd
 
-from config import CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, SAVE_DIR, SUBJECTS
+from config import CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, SUBJECTS
 from analysis_scope import result_directory, selected_transitions, transition_mode
 from data_loading import person_process
 from vep_components import settings as cfg
 from vep_components.analysis import balanced_views, cell_averages, compare_components
 from vep_components.plotting import plot_topographies, plot_waveforms
+
+# Результаты эксперимента хранятся в его собственной папке.
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
 
 def load_subject(center, recording):
@@ -66,7 +69,7 @@ def analyze_center(center, recordings, output_root):
         subjects.append(load_subject(center, recording))
     info, times, roi = prepare_channels(subjects)
     names = [subject["name"] for subject in subjects]
-    folder = result_directory(output_root, int(center)) / "vep_components"
+    folder = result_directory(output_root, int(center))
     folder.mkdir(parents=True, exist_ok=True)
     counts = [dict(subject=s["name"], transition=key[0], direction=key[1], nominal_dE=key[2],
                    n_epochs=s["counts"].get(key, 0))
@@ -112,7 +115,7 @@ def analyze_center(center, recordings, output_root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--center", type=int, choices=sorted(DATA_FOLDERS_DICT))
-    parser.add_argument("--output-dir", type=Path, default=Path(SAVE_DIR))
+    parser.add_argument("--output-dir", type=Path, default=Path(RESULTS_DIR))
     args = parser.parse_args()
     centers = [args.center] if args.center is not None else sorted({center for center, _ in SUBJECTS})
     for center in centers:

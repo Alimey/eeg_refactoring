@@ -93,6 +93,8 @@ X и Y по одному набору людей.
 | `experiments/` | Исследования: пересчёт dE, отдельные испытуемые, SNR, синхронизация, компоненты VEP, архив ([README](experiments/README.md)) |
 | `split_combined_bdf.py` | Разделение общего BDF на записи экспериментов по JSON-времени |
 
+В `results/` сохраняется только основной анализ; эксперименты пишут в свои
+`experiments/<эксперимент>/results/`.
 Графики сохраняются в подпапки `results/` по центрам из `SUBJECTS`:
 `0_center` для центра 0, `1_center` для центра 1; далее — папка режима
 `both`, `to_test` или `to_reference`.
@@ -119,7 +121,7 @@ python p300_analysis/experiments/subject_analysis/main.py --center 0 --recording
 ```
 
 Без `--recording` обрабатываются все записи выбранного центра по отдельности.
-Результаты: `results/<центр>_center/<режим>/subjects/<запись>/`.
+Результаты: `experiments/subject_analysis/results/<центр>_center/<режим>/<запись>/`.
 Подробнее: [experiments/subject_analysis/README.md](experiments/subject_analysis/README.md).
 
 ## Автоматический выбор xDAWN
@@ -172,8 +174,8 @@ EPOCH_TRANSITION = "both"  # оба типа переходов
 
 ```text
 results/0_center/both/                         # основной анализ
-results/0_center/to_test/subjects/2026_08_06_1/
-results/0_center/to_reference/epoch_count/
+experiments/subject_analysis/results/0_center/to_test/2026_08_06_1/
+experiments/epoch_count_analysis/results/0_center/to_reference/
 ```
 
 После смены режима запускайте полный расчёт. Старые таблицы с привязкой

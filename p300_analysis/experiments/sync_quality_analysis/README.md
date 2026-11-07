@@ -22,7 +22,7 @@ python p300_analysis/experiments/sync_quality_analysis/main.py --recording 1:202
 ```
 
 Результаты сохраняются в
-`p300_analysis/results/<центр>_center/sync_quality/`:
+`p300_analysis/experiments/sync_quality_analysis/results/<центр>_center/`:
 
 - `summary.csv` — итоговые показатели записей центра;
 - `<запись>/sync_quality.png` — гистограмма временных расхождений и сводка;

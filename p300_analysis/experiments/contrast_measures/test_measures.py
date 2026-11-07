@@ -47,7 +47,7 @@ class MeasureTests(unittest.TestCase):
             ))
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
             folder = output_folder(tmp, [(1, 0), (1, 1)])
-            self.assertEqual(folder.parts[-3], "1_center")
+            self.assertEqual(folder.parts[-2], "1_center")
             saved = plot_measures(records, folder)
             self.assertEqual(len(saved), 8)
             self.assertTrue(all(path.is_file() for path in saved))

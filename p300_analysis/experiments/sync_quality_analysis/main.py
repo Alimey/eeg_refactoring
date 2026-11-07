@@ -14,10 +14,13 @@ import mne
 import numpy as np
 import pandas as pd
 
-from config import BASE_DATA_DIR, DATA_FOLDERS_DICT, FILE_NAMES, SAVE_DIR, SUBJECTS
+from config import BASE_DATA_DIR, DATA_FOLDERS_DICT, FILE_NAMES, SUBJECTS
 from event_alignment import match_event_times
 from sync_quality_analysis.metrics import synchronization_metrics
 from sync_quality_analysis.plotting import plot_clock_regression, plot_sync_quality
+
+# Результаты эксперимента хранятся в его собственной папке.
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
 
 TRIGGER_DESCRIPTION = r"In\ 8"
@@ -32,7 +35,7 @@ def _recording_spec(value):
         raise argparse.ArgumentTypeError("Ожидается CENTER:RECORDING") from error
 
 
-def analyze_recording(center, recording, output_root=SAVE_DIR):
+def analyze_recording(center, recording, output_root=RESULTS_DIR):
     input_folder = BASE_DATA_DIR / f"center_{center}" / recording
     bdf_path = input_folder / FILE_NAMES["EEG"]
     json_path = input_folder / FILE_NAMES["timestamps"]
@@ -57,7 +60,7 @@ def analyze_recording(center, recording, output_root=SAVE_DIR):
     summary, pairs, unmatched = synchronization_metrics(
         center, recording, eeg_ms, json_ms, alignment,
     )
-    folder = Path(output_root) / f"{center}_center" / "sync_quality" / recording
+    folder = Path(output_root) / f"{center}_center" / recording
     folder.mkdir(parents=True, exist_ok=True)
     pairs.to_csv(folder / "matched_events.csv", index=False)
     unmatched.to_csv(folder / "unmatched_events.csv", index=False)
@@ -74,7 +77,7 @@ def analyze_recording(center, recording, output_root=SAVE_DIR):
     return summary
 
 
-def run(recordings, output_root=SAVE_DIR):
+def run(recordings, output_root=RESULTS_DIR):
     summaries, errors = [], []
     for center, recording in recordings:
         try:
@@ -86,7 +89,7 @@ def run(recordings, output_root=SAVE_DIR):
     for center in sorted({center for center, _ in recordings}):
         rows = [row for row in summaries if row["center"] == center]
         if rows:
-            folder = Path(output_root) / f"{center}_center" / "sync_quality"
+            folder = Path(output_root) / f"{center}_center"
             pd.DataFrame(rows).to_csv(folder / "summary.csv", index=False)
             print(f"Итоговая таблица: {folder / 'summary.csv'}", flush=True)
     return summaries, errors
@@ -100,7 +103,7 @@ def main():
         metavar="CENTER:RECORDING",
         help="Обработать указанную запись; параметр можно повторять.",
     )
-    parser.add_argument("--output-dir", type=Path, default=Path(SAVE_DIR))
+    parser.add_argument("--output-dir", type=Path, default=Path(RESULTS_DIR))
     args = parser.parse_args()
     if args.recording:
         recordings = args.recording

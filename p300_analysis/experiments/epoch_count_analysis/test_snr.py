@@ -109,7 +109,7 @@ class SNRTests(unittest.TestCase):
                 self.assertEqual(fits.call_count, 2)
                 self.assertEqual(loader.call_args.kwargs, {})
                 for center, frame in enumerate(summaries):
-                    folder = result_directory(root, int(center)) / "epoch_count" / "synthetic"
+                    folder = result_directory(root, int(center)) / "synthetic"
                     self.assertEqual({p.name for p in folder.iterdir()},
                                      {"summary.csv", "snr_by_direction.png", "component_selection.csv"})
                     self.assertEqual(set(frame.method), {METHOD})
@@ -118,7 +118,7 @@ class SNRTests(unittest.TestCase):
                     _, errors = app.run([(0, 0), (1, 0)], root, settings, plots_only=True)
                     self.assertEqual(errors, [])
                     for center in (0, 1):
-                        path = result_directory(root, int(center)) / "epoch_count" / "synthetic" / "summary.csv"
+                        path = result_directory(root, int(center)) / "synthetic" / "summary.csv"
                         pd.read_csv(path).drop(columns="method").to_csv(path, index=False)
                     _, errors = app.run([(0, 0), (1, 0)], root, settings, plots_only=True)
                     self.assertEqual(len(errors), 2)

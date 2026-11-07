@@ -113,7 +113,7 @@ class GroupSNRTests(unittest.TestCase):
                 self.assertEqual(errors, [])
                 self.assertEqual(fits.call_count, 4)
                 for center in (0, 1):
-                    folder = result_directory(root, int(center)) / "epoch_count"
+                    folder = result_directory(root, int(center))
                     group = pd.read_csv(folder / "group_summary.csv")
                     self.assertEqual(set(group.n_subjects), {2})
                     np.testing.assert_equal(group.total_epochs.to_numpy(), group.n.to_numpy() + 20)

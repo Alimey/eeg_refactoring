@@ -14,19 +14,22 @@ from matplotlib.ticker import MaxNLocator, ScalarFormatter
 import numpy as np
 import pandas as pd
 
-from config import AMP_COLOR, AMP_NORM, CONTRASTS, DIRECTIONS, NEG_COLOR, SAVE_DIR, SAVE_DPI, SUBJECTS
+from config import AMP_COLOR, AMP_NORM, CONTRASTS, DIRECTIONS, NEG_COLOR, SAVE_DPI, SUBJECTS
 from analysis_scope import result_directory, transition_mode, transition_title
 from group_analysis import collect_subject_results, normalize_amplitudes
 from plotting import apply_plot_style, plot_group_measure
 from contrast_measures.measures import MEASURES, load_subject_measures
 
+# Результаты эксперимента хранятся в его собственной папке.
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
+
 PEAKS = (("amp", "P100", AMP_COLOR), ("neg_amp", "N145", NEG_COLOR))
 
 
-def output_folder(root=SAVE_DIR, subjects=SUBJECTS):
+def output_folder(root=RESULTS_DIR, subjects=SUBJECTS):
     centers = {int(center) for center, _ in subjects}
     folder = next(iter(centers)) if len(centers) == 1 else "combined_centers"
-    return result_directory(root, folder) / "contrast_measures"
+    return result_directory(root, folder)
 
 
 def with_measure(results, key):
@@ -89,7 +92,7 @@ def plot_measures(results, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", type=Path, default=Path(SAVE_DIR))
+    parser.add_argument("--output-dir", type=Path, default=Path(RESULTS_DIR))
     args = parser.parse_args()
     results, _, _ = collect_subject_results()
     for rec in results:

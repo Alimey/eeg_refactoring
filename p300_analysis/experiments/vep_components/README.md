@@ -16,8 +16,8 @@ python p300_analysis/experiments/vep_components/main.py --center 1
 `--center` выбирает все записи центра из `DATA_FOLDERS_DICT` основного `config.py`.
 Без этого аргумента используется `SUBJECTS`. Нужны локальные `rec.bdf` и
 `timestamps.json`. Ошибка загрузки останавливает анализ: испытуемые автоматически
-не исключаются. Результаты сохраняются в `p300_analysis/results/0_center/<режим>/vep_components/`
-и `p300_analysis/results/1_center/<режим>/vep_components/`.
+не исключаются. Результаты сохраняются в `p300_analysis/experiments/vep_components/results/0_center/<режим>/`
+и `p300_analysis/experiments/vep_components/results/1_center/<режим>/`.
 
 ## Метод
 

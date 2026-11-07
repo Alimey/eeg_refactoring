@@ -14,16 +14,19 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from config import AMP_COLOR, AMP_NORM, CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, NEG_COLOR, SAVE_DIR, SAVE_DPI
+from config import AMP_COLOR, AMP_NORM, CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, NEG_COLOR, SAVE_DPI
 from component_selection import remove_latency_figures
 from analysis_scope import result_directory, transition_title, transition_mode
 from group_analysis import analyze_subject, normalize_amplitudes, subject_contrast, subject_value
 from plotting import (apply_plot_style, plot_group_measure, plot_peak_diagnostics,
                       plot_topographies, save_component_diagnostics)
 
+# Результаты эксперимента хранятся в его собственной папке.
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
+
 
 def save_subject(result, diagnostic, topography, output_root, normalization=AMP_NORM):
-    folder = result_directory(output_root, int(result["center"])) / "subjects" / result["label"]
+    folder = result_directory(output_root, int(result["center"])) / result["label"]
     folder.mkdir(parents=True, exist_ok=True)
     remove_latency_figures(folder)
     normalized = deepcopy(result)
@@ -73,7 +76,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--center", required=True, type=int, choices=sorted(DATA_FOLDERS_DICT))
     parser.add_argument("--recording", help="Имя папки записи; без аргумента — все записи выбранного центра")
-    parser.add_argument("--output-dir", type=Path, default=Path(SAVE_DIR))
+    parser.add_argument("--output-dir", type=Path, default=Path(RESULTS_DIR))
     parser.add_argument("--raw-amplitudes", action="store_true", help="Амплитуды без нормировки на графиках")
     args = parser.parse_args()
     if args.recording and (args.recording in (".", "..") or "/" in args.recording or "\\" in args.recording):

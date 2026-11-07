@@ -22,7 +22,7 @@ python p300_analysis/experiments/contrast_measures/main.py
 
 ## Результаты
 
-`p300_analysis/results/<центр>_center/<режим>/contrast_measures/`
+`p300_analysis/experiments/contrast_measures/results/<центр>_center/<режим>/`
 (`combined_centers` при нескольких центрах):
 
 - `p100_amplitude_<by_direction|pooled>_vs_luminance.png`,
