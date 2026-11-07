@@ -34,6 +34,9 @@ P100_TEMPLATE_WINDOW = (60, 155)
 NEG_TEMPLATE_END = 210
 PEAK_MIN_GAP_MS = 20
 PEAK_MAX_GAP_MS = 120
+# Негативный пик — первый заметный минимум после P100: допустимый промежуточный
+# подъём сигнала, доля размаха P100 → негативный пик.
+PEAK_MAX_REBOUND = 0.25
 P100_HALF_WINDOW_MS = 25
 NEG_HALF_WINDOW_MS = 30
 PEAK_WINDOW_GAP_MS = 6

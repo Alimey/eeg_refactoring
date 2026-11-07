@@ -9,6 +9,7 @@ from config import (
     P100_HALF_WINDOW_MS,
     P100_TEMPLATE_WINDOW,
     PEAK_MAX_GAP_MS,
+    PEAK_MAX_REBOUND,
     PEAK_MIN_GAP_MS,
     PEAK_SMOOTH_MS,
     PEAK_WINDOW_GAP_MS,
@@ -32,11 +33,20 @@ def _all_local_extrema(signal, polarity):
     return idx, prominences
 
 
+def _intermediate_rebound(y, p_i, n_i, max_idx):
+    """Наибольший подъём сигнала между P100 и негативным пиком."""
+    inner = max_idx[(max_idx > p_i) & (max_idx < n_i)]
+    return max((float(y[m] - y[p_i:m].min()) for m in inner), default=0.0)
+
+
 def detect_subject_peak_pair(data_uV, times_ms):
     """
     Выбирает знак компоненты и пару P100 → негативный пик по среднему ERP.
 
     Пары локальных экстремумов оцениваются по размаху и prominence.
+    Негативный пик должен быть первым заметным минимумом после P100:
+    пары с промежуточным подъёмом больше PEAK_MAX_REBOUND от размаха
+    P100 → негативный пик отбрасываются.
     """
     smoothed = _smooth_peak_signal(data_uV, times_ms)
     best = None
@@ -61,6 +71,8 @@ def detect_subject_peak_pair(data_uV, times_ms):
 
             for n_i, n_pr in zip(n_idx_all[n_keep], n_prom_all[n_keep]):
                 excursion = float(y[p_i] - y[n_i])
+                if _intermediate_rebound(y, p_i, n_i, p_idx_all) > PEAK_MAX_REBOUND * excursion:
+                    continue
                 score = excursion + 0.25 * float(p_pr + n_pr)
                 if best is None or score > best[0]:
                     best = (score, sign, int(p_i), int(n_i))
