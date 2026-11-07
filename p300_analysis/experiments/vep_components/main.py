@@ -19,8 +19,6 @@ from vep_components import settings as cfg
 from vep_components.analysis import balanced_views, cell_averages, compare_components
 from vep_components.plotting import plot_topographies, plot_waveforms
 
-# Результаты эксперимента хранятся в его собственной папке.
-RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
 
 def load_subject(center, recording):
@@ -115,7 +113,7 @@ def analyze_center(center, recordings, output_root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--center", type=int, choices=sorted(DATA_FOLDERS_DICT))
-    parser.add_argument("--output-dir", type=Path, default=Path(RESULTS_DIR))
+    parser.add_argument("--output-dir", type=Path, default=Path(cfg.RESULTS_DIR))
     args = parser.parse_args()
     centers = [args.center] if args.center is not None else sorted({center for center, _ in SUBJECTS})
     for center in centers:

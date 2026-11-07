@@ -14,15 +14,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from config import AMP_COLOR, AMP_NORM, CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, NEG_COLOR, SAVE_DPI
+from config import AMP_COLOR, AMP_NORM, CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, NEG_COLOR
 from component_selection import remove_latency_figures
 from analysis_scope import result_directory, transition_title, transition_mode
 from group_analysis import analyze_subject, normalize_amplitudes, subject_contrast, subject_value
+from subject_analysis.settings import DPI, RESULTS_DIR
 from plotting import (apply_plot_style, plot_group_measure, plot_peak_diagnostics,
                       plot_topographies, save_component_diagnostics)
 
-# Результаты эксперимента хранятся в его собственной папке.
-RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
 
 def save_subject(result, diagnostic, topography, output_root, normalization=AMP_NORM):
@@ -58,14 +57,14 @@ def save_subject(result, diagnostic, topography, output_root, normalization=AMP_
         for panels, suffix in ((None, "by_direction"), ([None], "pooled")):
             fig = plot_group_measure([normalized], field, ylabel, f"{peak} · {title}",
                                      color, "Амплитуда", panels=panels, individual=True)
-            fig.savefig(folder / f"{peak.lower()}_amplitude_{suffix}.png", dpi=SAVE_DPI)
+            fig.savefig(folder / f"{peak.lower()}_amplitude_{suffix}.png", dpi=DPI)
             plt.close(fig)
     with plt.rc_context({"xtick.labelsize": 9, "ytick.labelsize": 9, "axes.labelsize": 10}):
         fig = plot_peak_diagnostics([diagnostic], annotate_peaks=True)
-        fig.savefig(folder / "peak_search_windows.png", dpi=SAVE_DPI, bbox_inches="tight")
+        fig.savefig(folder / "peak_search_windows.png", dpi=DPI, bbox_inches="tight")
         plt.close(fig)
         fig = plot_topographies([topography])
-        fig.savefig(folder / "xdawn_topography.png", dpi=SAVE_DPI, bbox_inches="tight")
+        fig.savefig(folder / "xdawn_topography.png", dpi=DPI, bbox_inches="tight")
         plt.close(fig)
     save_component_diagnostics(diagnostic, folder)
     print(f"Результаты испытуемого: {folder}", flush=True)

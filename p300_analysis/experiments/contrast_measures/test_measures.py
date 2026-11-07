@@ -16,7 +16,8 @@ import pandas as pd
 from config import CONTRASTS, DIRECTIONS
 from contrasts import load_subject_contrasts
 from contrast_measures.measures import cone_contrast_pct, load_subject_measures, luminance_contrast_pct
-from contrast_measures.main import output_folder, plot_measures
+from contrast_measures.main import output_folder, plot_measures, save_stimulus_luminance
+from contrast_measures.measures import stimulus_luminance
 
 CENTER = 28.459215, 30.0, 32.175227
 
@@ -34,6 +35,18 @@ class MeasureTests(unittest.TestCase):
             cone = [measures["cone"][(direction, c)] for c in CONTRASTS]
             self.assertTrue(np.all(np.diff(cone) > 0))
         self.assertLess(measures["luminance"][("+b", 15)], measures["luminance"][("+a", 15)])
+
+    def test_stimulus_luminance(self):
+        table = stimulus_luminance([(1, "2026_08_03")])
+        self.assertEqual(len(table), 20)
+        np.testing.assert_allclose(table.luminance_change_pct.abs(), table.luminance_contrast_pct)
+        plus_a = table[table.direction == "+a"].sort_values("nominal_dE")
+        self.assertTrue(np.all(np.diff(plus_a.luminance_change_pct) < 0))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = save_stimulus_luminance(tmp, [(0, 0), (1, 0)])
+            self.assertTrue(path.is_file())
+            self.assertEqual(path.parent.name, "combined_centers")
+            self.assertTrue((path.parent / "stimulus_luminance.csv").is_file())
 
     def test_plots_and_table(self):
         records = []

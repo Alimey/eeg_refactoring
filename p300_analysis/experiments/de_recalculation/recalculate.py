@@ -19,9 +19,7 @@ from cam16 import (
 )
 
 
-HERE = Path(__file__).resolve().parent
-DATA_DIR = HERE.parents[1] / "data"
-OUTPUT_DIR = HERE / "tables"
+from settings import DATA_DIR, HERE, OUTPUT_DIR
 ARCHIVE_SHA256 = "5fa76f37509b5c6b50d3f6baaf5be2310d991969edef46b38e045fd7599e5940"
 
 

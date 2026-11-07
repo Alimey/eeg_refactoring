@@ -1,8 +1,12 @@
 """Настройки анализа числа эпох: SNR и корреляции показателей VEP."""
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from config import SUBJECTS
+
+# Папка результатов этого исследования.
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
 
 @dataclass(frozen=True)

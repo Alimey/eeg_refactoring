@@ -17,14 +17,10 @@ import pandas as pd
 from config import BASE_DATA_DIR, DATA_FOLDERS_DICT, FILE_NAMES, SUBJECTS
 from event_alignment import match_event_times
 from sync_quality_analysis.metrics import synchronization_metrics
+from sync_quality_analysis.settings import RESULTS_DIR, STIM_TYPES, TRIGGER_DESCRIPTION
 from sync_quality_analysis.plotting import plot_clock_regression, plot_sync_quality
 
-# Результаты эксперимента хранятся в его собственной папке.
-RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
-
-TRIGGER_DESCRIPTION = r"In\ 8"
-STIM_TYPES = {"Reference", "Test"}
 
 
 def _recording_spec(value):

@@ -39,7 +39,7 @@ class SubjectTests(unittest.TestCase):
         self.assertEqual(result["component"], group[0]["component"])
         self.assertNotIn("lat", result)
         original = deepcopy(result)
-        with tempfile.TemporaryDirectory() as tmp, patch("subject_analysis.main.SAVE_DPI", 50), \
+        with tempfile.TemporaryDirectory() as tmp, patch("subject_analysis.main.DPI", 50), \
                 patch.object(plotting, "SAVE_DPI", 50), contextlib.redirect_stdout(io.StringIO()):
             folder = save_subject(result, diagnostic, topography, tmp, normalization="subject")
             files = {p.name for p in folder.iterdir()}

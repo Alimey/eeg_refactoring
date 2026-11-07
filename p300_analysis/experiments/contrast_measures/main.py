@@ -14,22 +14,39 @@ from matplotlib.ticker import MaxNLocator, ScalarFormatter
 import numpy as np
 import pandas as pd
 
-from config import AMP_COLOR, AMP_NORM, CONTRASTS, DIRECTIONS, NEG_COLOR, SAVE_DPI, SUBJECTS
+from config import AMP_COLOR, AMP_NORM, CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, NEG_COLOR, SUBJECTS
 from analysis_scope import result_directory, transition_mode, transition_title
 from group_analysis import collect_subject_results, normalize_amplitudes
 from plotting import apply_plot_style, plot_group_measure
-from contrast_measures.measures import MEASURES, load_subject_measures
-
-# Результаты эксперимента хранятся в его собственной папке.
-RESULTS_DIR = Path(__file__).resolve().parent / "results"
+from contrast_measures.measures import MEASURES, load_subject_measures, stimulus_luminance
+from contrast_measures.settings import DPI, LUMINANCE_FIGURE, LUMINANCE_TABLE, RESULTS_DIR
+from contrast_measures.stimulus_plot import plot_luminance_vs_de
 
 PEAKS = (("amp", "P100", AMP_COLOR), ("neg_amp", "N145", NEG_COLOR))
 
 
-def output_folder(root=RESULTS_DIR, subjects=SUBJECTS):
+def center_folder(subjects=SUBJECTS):
     centers = {int(center) for center, _ in subjects}
-    folder = next(iter(centers)) if len(centers) == 1 else "combined_centers"
-    return result_directory(root, folder)
+    return f"{next(iter(centers))}_center" if len(centers) == 1 else "combined_centers"
+
+
+def output_folder(root=RESULTS_DIR, subjects=SUBJECTS):
+    """Папка графиков амплитуд: зависит от центров и режима переходов."""
+    return result_directory(root, center_folder(subjects))
+
+
+def save_stimulus_luminance(root=RESULTS_DIR, subjects=SUBJECTS):
+    """График и таблица ΔY/Y от dE; от ЭЭГ и режима переходов не зависят."""
+    folder = Path(root) / center_folder(subjects)
+    folder.mkdir(parents=True, exist_ok=True)
+    recordings = sorted({(int(c), DATA_FOLDERS_DICT[c][i]) for c, i in subjects})
+    table = stimulus_luminance(recordings)
+    table.to_csv(folder / LUMINANCE_TABLE, index=False)
+    fig = plot_luminance_vs_de(table)
+    path = folder / LUMINANCE_FIGURE
+    fig.savefig(path, dpi=DPI)
+    plt.close(fig)
+    return path
 
 
 def with_measure(results, key):
@@ -83,7 +100,7 @@ def plot_measures(results, folder):
                 )
                 adjust_x_axes(fig, measure["label"])
                 path = folder / f"{peak.lower()}_amplitude_{suffix}_{measure['file']}.png"
-                fig.savefig(path, dpi=SAVE_DPI)
+                fig.savefig(path, dpi=DPI)
                 plt.close(fig)
                 saved.append(path)
     amplitude_table(results).to_csv(folder / "amplitudes.csv", index=False)
@@ -93,7 +110,12 @@ def plot_measures(results, folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=Path(RESULTS_DIR))
+    parser.add_argument("--stimuli-only", action="store_true",
+                        help="Только график изменения яркости от dE, без ЭЭГ")
     args = parser.parse_args()
+    print(f"сохранено: {save_stimulus_luminance(args.output_dir)}")
+    if args.stimuli_only:
+        return
     results, _, _ = collect_subject_results()
     for rec in results:
         rec["measures"] = load_subject_measures(rec["center"], rec["label"])

@@ -23,10 +23,8 @@ from epoch_count_analysis.correlations import analyze_correlations
 from epoch_count_analysis.group import analyze_group
 from epoch_count_analysis.losses import correlation_losses
 from epoch_count_analysis.plots import plot_correlations, plot_snr
-from epoch_count_analysis.settings import SETTINGS, SUBJECTS
+from epoch_count_analysis.settings import RESULTS_DIR, SETTINGS, SUBJECTS
 
-# Результаты эксперимента хранятся в его собственной папке.
-RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
 
 def analyze_subject(center, person_index, output_root, settings):

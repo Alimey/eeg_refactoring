@@ -12,13 +12,28 @@
 `experiments/de_recalculation/tables/contrasts_cam16_huang2015.csv`; её
 актуальность проверяется так же, как в основном анализе.
 
+## Изменение яркости стимулов от dE
+
+Дополнительно строится `stimulus_luminance_vs_dE.png`: изменение яркости
+теста относительно центра со знаком, `(Y_test − Y_center) / Y_center`, %, от dE
+для четырёх направлений, по панели на центр. Значения — в
+`stimulus_luminance.csv`. График не требует ЭЭГ и не зависит от режима
+переходов, поэтому лежит в `results/<центр>_center/` (или `combined_centers/`).
+Записи берутся из `SUBJECTS`; если стимулы у записей центра различаются,
+тонкие линии показывают отдельные записи.
+
 ## Запуск
 
 Из корня репозитория:
 
 ```bash
 python p300_analysis/experiments/contrast_measures/main.py
+# только график яркости стимулов, без ЭЭГ:
+python p300_analysis/experiments/contrast_measures/main.py --stimuli-only
 ```
+
+Подписи осей, имена файлов, матрица XYZ → LMS и цвета направлений — в
+`settings.py`.
 
 ## Результаты
 

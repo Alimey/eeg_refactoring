@@ -1,0 +1,30 @@
+"""Настройки исследования contrast_measures."""
+
+from pathlib import Path
+
+from config import SAVE_DPI
+
+# Папка результатов этого исследования.
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
+# Испытуемые, режим переходов и нормировка берутся из config.py основного анализа.
+DPI = SAVE_DPI
+
+# Колбочковые фундаменталы Smith & Pokorny (1975) из CIE XYZ, строки L, M, S.
+# Колбочковый контраст не зависит от масштаба строк.
+XYZ_TO_LMS = (
+    (0.15514, 0.54312, -0.03286),
+    (-0.15514, 0.45684, 0.03286),
+    (0.0, 0.0, 0.00801),
+)
+
+# Оси X графиков амплитуд: подпись и суффикс имени файла.
+MEASURE_LABELS = {
+    "luminance": "Luminance contrast |ΔY|/Y (%)",
+    "cone": "Cone contrast √(ΔL²/L²+ΔM²/M²+ΔS²/S²) (%)",
+}
+MEASURE_FILES = {"luminance": "vs_luminance", "cone": "vs_cone_contrast"}
+
+# График изменения яркости стимулов от dE (без ЭЭГ).
+LUMINANCE_FIGURE = "stimulus_luminance_vs_dE.png"
+LUMINANCE_TABLE = "stimulus_luminance.csv"
+DIRECTION_COLORS = {"+a": "#C0392B", "-a": "#2E8B57", "+b": "#C99A06", "-b": "#2E6FBA"}

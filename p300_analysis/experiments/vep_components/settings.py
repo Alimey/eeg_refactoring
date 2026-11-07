@@ -1,5 +1,10 @@
 """Параметры отдельного исследования; времена в миллисекундах."""
 
+from pathlib import Path
+
+# Папка результатов этого исследования.
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
+
 ROI_CHANNELS = ("O1", "Oz", "O2")
 SEARCH_INTERVALS = ((50, 500), (500, 780))
 SMOOTH_MS = 10
