@@ -39,19 +39,20 @@ def _intermediate_rebound(y, p_i, n_i, max_idx):
     return max((float(y[m] - y[p_i:m].min()) for m in inner), default=0.0)
 
 
-def detect_subject_peak_pair(data_uV, times_ms):
+def detect_subject_peak_pair(data_uV, times_ms, signs=(1.0, -1.0)):
     """
     Выбирает знак компоненты и пару P100 → негативный пик по среднему ERP.
 
     Пары локальных экстремумов оцениваются по размаху и prominence.
     Негативный пик должен быть первым заметным минимумом после P100:
     пары с промежуточным подъёмом больше PEAK_MAX_REBOUND от размаха
-    P100 → негативный пик отбрасываются.
+    P100 → негативный пик отбрасываются. signs — допустимые знаки компоненты;
+    (1.0,) — знак уже известен и не подбирается.
     """
     smoothed = _smooth_peak_signal(data_uV, times_ms)
     best = None
 
-    for sign in (1.0, -1.0):
+    for sign in signs:
         y = smoothed * sign
         p_idx_all, p_prom_all = _all_local_extrema(y, +1)
         n_idx_all, n_prom_all = _all_local_extrema(y, -1)
