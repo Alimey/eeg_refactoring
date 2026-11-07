@@ -12,8 +12,8 @@ import mne
 import numpy as np
 import pandas as pd
 
-from config import CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, SUBJECTS
-from analysis_scope import result_directory, selected_transitions, transition_mode
+from config import CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS
+from analysis_scope import configure_experiment, result_directory, selected_transitions, transition_mode
 from data_loading import person_process
 from vep_components import settings as cfg
 from vep_components.analysis import balanced_views, cell_averages, compare_components
@@ -115,10 +115,11 @@ def main():
     parser.add_argument("--center", type=int, choices=sorted(DATA_FOLDERS_DICT))
     parser.add_argument("--output-dir", type=Path, default=Path(cfg.RESULTS_DIR))
     args = parser.parse_args()
-    centers = [args.center] if args.center is not None else sorted({center for center, _ in SUBJECTS})
+    subjects = configure_experiment(cfg.SUBJECTS, cfg.EPOCH_TRANSITION)
+    centers = [args.center] if args.center is not None else sorted({center for center, _ in subjects})
     for center in centers:
         recordings = (DATA_FOLDERS_DICT[center] if args.center is not None else
-                      [DATA_FOLDERS_DICT[c][i] for c, i in SUBJECTS if c == center])
+                      [DATA_FOLDERS_DICT[c][i] for c, i in subjects if c == center])
         analyze_center(center, recordings, args.output_dir)
 
 

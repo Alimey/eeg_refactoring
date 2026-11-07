@@ -59,9 +59,10 @@ def analyze_subject(center, folder, person_idx=None, epochs=None, contrast_by_ce
     return result, diagnostics, topography
 
 
-def collect_subject_results():
+def collect_subject_results(subjects=None):
+    """Результаты испытуемых; subjects=None — config.SUBJECTS."""
     results, diagnostics, topographies = [], [], []
-    for center, index in SUBJECTS:
+    for center, index in (SUBJECTS if subjects is None else subjects):
         folder = DATA_FOLDERS_DICT[center][index]
         print(f"\n=== center {center} / {folder} ===", flush=True)
         result, diagnostic, topography = analyze_subject(center, folder, index)

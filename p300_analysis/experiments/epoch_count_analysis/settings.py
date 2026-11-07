@@ -3,10 +3,15 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from config import SUBJECTS
-
 # Папка результатов этого исследования.
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
+
+# Испытуемые этого исследования: [(центр, индекс записи в DATA_FOLDERS_DICT), ...].
+# None — как в config.SUBJECTS основного анализа. Пример: [(0, 0), (0, 3)]
+SUBJECTS = None
+# Режим переходов: "both", "to_test" или "to_reference".
+# None — как в config.EPOCH_TRANSITION основного анализа.
+EPOCH_TRANSITION = None
 
 
 @dataclass(frozen=True)

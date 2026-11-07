@@ -15,10 +15,11 @@ import numpy as np
 import pandas as pd
 
 from config import AMP_COLOR, AMP_NORM, CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, NEG_COLOR, SUBJECTS
-from analysis_scope import result_directory, transition_mode, transition_title
+from analysis_scope import configure_experiment, result_directory, transition_mode, transition_title
 from group_analysis import collect_subject_results, normalize_amplitudes
 from plotting import apply_plot_style, plot_group_measure
 from contrast_measures.measures import MEASURES, load_subject_measures, stimulus_luminance
+from contrast_measures import settings as cfg
 from contrast_measures.settings import DPI, LUMINANCE_FIGURE, LUMINANCE_TABLE, RESULTS_DIR
 from contrast_measures.stimulus_plot import plot_luminance_vs_de
 
@@ -113,14 +114,15 @@ def main():
     parser.add_argument("--stimuli-only", action="store_true",
                         help="Только график изменения яркости от dE, без ЭЭГ")
     args = parser.parse_args()
-    print(f"сохранено: {save_stimulus_luminance(args.output_dir)}")
+    subjects = configure_experiment(cfg.SUBJECTS, cfg.EPOCH_TRANSITION)
+    print(f"сохранено: {save_stimulus_luminance(args.output_dir, subjects)}")
     if args.stimuli_only:
         return
-    results, _, _ = collect_subject_results()
+    results, _, _ = collect_subject_results(subjects)
     for rec in results:
         rec["measures"] = load_subject_measures(rec["center"], rec["label"])
     normalize_amplitudes(results, AMP_NORM)
-    folder = output_folder(args.output_dir)
+    folder = output_folder(args.output_dir, subjects)
     for path in plot_measures(results, folder):
         print(f"сохранено: {path}")
     print(f"Таблица: {folder / 'amplitudes.csv'}")

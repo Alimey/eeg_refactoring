@@ -18,6 +18,27 @@ def transition_mode(mode=None):
     return mode
 
 
+def configure_experiment(subjects=None, transition=None):
+    """
+    Испытуемые и режим переходов отдельного исследования.
+
+    None — взять значение из config.py основного анализа. Режим переходов
+    устанавливается для всего процесса, поэтому вызывайте функцию один раз
+    в начале main() исследования. Возвращает список испытуемых.
+    """
+    if transition is not None:
+        config.EPOCH_TRANSITION = transition_mode(transition)
+    subjects = [tuple(item) for item in (config.SUBJECTS if subjects is None else subjects)]
+    if not subjects:
+        raise ValueError("Не выбраны испытуемые")
+    for center, index in subjects:
+        recordings = config.DATA_FOLDERS_DICT.get(center, [])
+        if not 0 <= index < len(recordings):
+            raise ValueError(f"Нет записи с индексом {index} у центра {center} в DATA_FOLDERS_DICT")
+    print(f"Испытуемые: {subjects}; режим переходов: {transition_mode()}", flush=True)
+    return subjects
+
+
 def selected_transitions(mode=None):
     mode = transition_mode(mode)
     return ("to_test", "to_reference") if mode == "both" else (mode,)

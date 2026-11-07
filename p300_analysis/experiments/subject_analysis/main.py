@@ -16,8 +16,9 @@ import pandas as pd
 
 from config import AMP_COLOR, AMP_NORM, CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, NEG_COLOR
 from component_selection import remove_latency_figures
-from analysis_scope import result_directory, transition_title, transition_mode
+from analysis_scope import configure_experiment, result_directory, transition_title, transition_mode
 from group_analysis import analyze_subject, normalize_amplitudes, subject_contrast, subject_value
+from subject_analysis import settings as cfg
 from subject_analysis.settings import DPI, RESULTS_DIR
 from plotting import (apply_plot_style, plot_group_measure, plot_peak_diagnostics,
                       plot_topographies, save_component_diagnostics)
@@ -73,18 +74,26 @@ def save_subject(result, diagnostic, topography, output_root, normalization=AMP_
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--center", required=True, type=int, choices=sorted(DATA_FOLDERS_DICT))
-    parser.add_argument("--recording", help="Имя папки записи; без аргумента — все записи выбранного центра")
+    parser.add_argument("--center", type=int, choices=sorted(DATA_FOLDERS_DICT),
+                        help="Все записи центра; без аргумента — SUBJECTS из settings.py")
+    parser.add_argument("--recording", help="Имя папки записи выбранного центра")
     parser.add_argument("--output-dir", type=Path, default=Path(RESULTS_DIR))
     parser.add_argument("--raw-amplitudes", action="store_true", help="Амплитуды без нормировки на графиках")
     args = parser.parse_args()
     if args.recording and (args.recording in (".", "..") or "/" in args.recording or "\\" in args.recording):
         parser.error("--recording должен быть именем папки, например 2026_08_06_1")
-    recordings = [args.recording] if args.recording else DATA_FOLDERS_DICT[args.center]
+    if args.recording and args.center is None:
+        parser.error("--recording требует --center")
+    subjects = configure_experiment(cfg.SUBJECTS, cfg.EPOCH_TRANSITION)
+    if args.center is None:
+        recordings = [(center, DATA_FOLDERS_DICT[center][index]) for center, index in subjects]
+    else:
+        names = [args.recording] if args.recording else DATA_FOLDERS_DICT[args.center]
+        recordings = [(args.center, name) for name in names]
     errors = []
-    for recording in recordings:
+    for center, recording in recordings:
         try:
-            result, diagnostic, topography = analyze_subject(args.center, recording)
+            result, diagnostic, topography = analyze_subject(center, recording)
             save_subject(result, diagnostic, topography, args.output_dir,
                          normalization=None if args.raw_amplitudes else AMP_NORM)
         except (FileNotFoundError, ValueError, RuntimeError) as error:

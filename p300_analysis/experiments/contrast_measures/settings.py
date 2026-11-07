@@ -6,7 +6,13 @@ from config import SAVE_DPI
 
 # Папка результатов этого исследования.
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
-# Испытуемые, режим переходов и нормировка берутся из config.py основного анализа.
+# Испытуемые этого исследования: [(центр, индекс записи в DATA_FOLDERS_DICT), ...].
+# None — как в config.SUBJECTS основного анализа. Пример: [(0, 0), (0, 3)]
+SUBJECTS = None
+# Режим переходов: "both", "to_test" или "to_reference".
+# None — как в config.EPOCH_TRANSITION основного анализа.
+EPOCH_TRANSITION = None
+# Нормировка, компоненты xDAWN и окна пиков — из config.py основного анализа.
 DPI = SAVE_DPI
 
 # Колбочковые фундаменталы Smith & Pokorny (1975) из CIE XYZ, строки L, M, S.

@@ -16,14 +16,15 @@ from config import DATA_FOLDERS_DICT
 from contrasts import load_subject_contrasts
 from data_loading import person_process
 from component_selection import remove_latency_figures
-from analysis_scope import result_directory
+from analysis_scope import configure_experiment, result_directory
 from epoch_count_analysis.analysis import analyze
 from epoch_count_analysis.counts import epoch_counts, epoch_usage
 from epoch_count_analysis.correlations import analyze_correlations
 from epoch_count_analysis.group import analyze_group
 from epoch_count_analysis.losses import correlation_losses
 from epoch_count_analysis.plots import plot_correlations, plot_snr
-from epoch_count_analysis.settings import RESULTS_DIR, SETTINGS, SUBJECTS
+from epoch_count_analysis import settings as cfg
+from epoch_count_analysis.settings import RESULTS_DIR, SETTINGS
 
 
 
@@ -44,7 +45,7 @@ def analyze_subject(center, person_index, output_root, settings):
     return summary, data
 
 
-def run(subjects=SUBJECTS, output_root=RESULTS_DIR, settings=SETTINGS, plots_only=False):
+def run(subjects, output_root=RESULTS_DIR, settings=SETTINGS, plots_only=False):
     settings.validate()
     summaries, errors = [], []
     group_data, failed_centers = {}, set()
@@ -157,8 +158,9 @@ def main():
     parser.add_argument("--plots-only", action="store_true", help="Обновить графики из готовых CSV")
     parser.add_argument("--counts-only", action="store_true", help="Только подсчитать эпохи, без xDAWN и SNR")
     args = parser.parse_args()
-    subjects = SUBJECTS if args.center is None else [
-        (args.center, i) for i in range(len(DATA_FOLDERS_DICT[args.center]))]
+    subjects = configure_experiment(cfg.SUBJECTS, cfg.EPOCH_TRANSITION)
+    if args.center is not None:
+        subjects = [(args.center, i) for i in range(len(DATA_FOLDERS_DICT[args.center]))]
     settings = replace(SETTINGS, repeats=args.repeats)
     if args.counts_only and args.plots_only:
         parser.error("Выберите один режим: --counts-only или --plots-only")

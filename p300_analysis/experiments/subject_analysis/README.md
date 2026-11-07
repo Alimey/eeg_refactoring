@@ -12,6 +12,14 @@ python p300_analysis/experiments/subject_analysis/main.py --center 0 --recording
 python p300_analysis/experiments/subject_analysis/main.py --center 1
 ```
 
+Испытуемые из `SUBJECTS` в `settings.py` (каждый по отдельности):
+
+```bash
+python p300_analysis/experiments/subject_analysis/main.py
+```
+
+Режим переходов этого исследования — `EPOCH_TRANSITION` в `settings.py`.
+
 Нужны `rec.bdf`, `timestamps.json` и актуальные пересчитанные контрасты.
 Список записей центра берётся из `config.py`. Одну новую запись можно указать
 через `--recording`, не добавляя её в `SUBJECTS`.

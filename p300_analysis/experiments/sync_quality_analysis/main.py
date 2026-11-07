@@ -14,9 +14,11 @@ import mne
 import numpy as np
 import pandas as pd
 
-from config import BASE_DATA_DIR, DATA_FOLDERS_DICT, FILE_NAMES, SUBJECTS
+from config import BASE_DATA_DIR, DATA_FOLDERS_DICT, FILE_NAMES
+from analysis_scope import configure_experiment
 from event_alignment import match_event_times
 from sync_quality_analysis.metrics import synchronization_metrics
+from sync_quality_analysis import settings as cfg
 from sync_quality_analysis.settings import RESULTS_DIR, STIM_TYPES, TRIGGER_DESCRIPTION
 from sync_quality_analysis.plotting import plot_clock_regression, plot_sync_quality
 
@@ -109,7 +111,8 @@ def main():
         ]
     else:
         recordings = [
-            (center, DATA_FOLDERS_DICT[center][index]) for center, index in SUBJECTS
+            (center, DATA_FOLDERS_DICT[center][index])
+            for center, index in configure_experiment(cfg.SUBJECTS)
         ]
     _, errors = run(recordings, args.output_dir)
     if errors:

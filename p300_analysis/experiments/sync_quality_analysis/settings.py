@@ -8,3 +8,6 @@ RESULTS_DIR = Path(__file__).resolve().parent / "results"
 TRIGGER_DESCRIPTION = r"In\ 8"
 # Типы событий JSON, которые сопоставляются с триггерами.
 STIM_TYPES = {"Reference", "Test"}
+# Записи без --center/--recording: [(центр, индекс записи), ...]; None — как в config.SUBJECTS.
+# Режима переходов здесь нет: проверяются все исходные метки.
+SUBJECTS = None
