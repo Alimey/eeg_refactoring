@@ -79,10 +79,15 @@ def bootstrap_intervals(table, column, n_boot=cfg.BOOTSTRAP, seed=cfg.SEED):
 
 
 def correlation_table(table, means, de_columns=cfg.DE_COLUMNS, n_boot=cfg.BOOTSTRAP):
-    """Корреляции по всем 40 условиям и отдельно по центрам; бутстрэп-интервал — для всех."""
+    """
+    Корреляции по всем 40 условиям, отдельно по центрам и внутри каждой серии
+    (центр × направление, 5 уровней); бутстрэп-интервал — для всех условий.
+    """
     rows = []
     for column in de_columns:
-        for scope, part in [("all", means)] + [(f"center {c}", p) for c, p in means.groupby("center")]:
+        scopes = [("all", means)] + [(f"center {c}", p) for c, p in means.groupby("center")]
+        scopes += [(f"center {c} {d}", p) for (c, d), p in means.groupby(["center", "direction"])]
+        for scope, part in scopes:
             row = dict(dE_column=column, scope=scope, **correlations(part[column], part.distance))
             if scope == "all" and n_boot:
                 row.update(bootstrap_intervals(table, column, n_boot))

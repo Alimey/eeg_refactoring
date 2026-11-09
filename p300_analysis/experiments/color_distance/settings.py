@@ -31,6 +31,9 @@ SEED = 20261109
 
 DIRECTION_COLORS = {"+a": "#C0392B", "-a": "#2E8B57", "+b": "#C99A06", "-b": "#2E6FBA"}
 CENTER_MARKERS = {0: "o", 1: "s"}
+# Линии, соединяющие уровни каждой серии (центр × направление): тип линии — центр.
+SERIES_LINES = True
+CENTER_LINESTYLES = {0: "-", 1: "-."}
 
 
 # Личные настройки, которых нет в Git: settings_local.py рядом с этим файлом

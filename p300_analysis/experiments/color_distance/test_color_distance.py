@@ -58,7 +58,10 @@ class ColorDistanceTests(unittest.TestCase):
         overall = stats_table[stats_table.scope == "all"]
         self.assertTrue((overall.pearson_r > .8).all())
         self.assertTrue((overall.pearson_r_ci_low <= overall.pearson_r).all())
-        self.assertEqual(set(stats_table.scope), {"all", "center 0", "center 1"})
+        expected = {"all", "center 0", "center 1"} | {f"center {c} {d}" for c in (0, 1) for d in DIRECTIONS}
+        self.assertEqual(set(stats_table.scope), expected)
+        series = stats_table[stats_table.scope == "center 1 -b"]
+        self.assertTrue((series.n_points == 5).all() and (series.pearson_r > .8).all())
         self.assertTrue((stats_table[stats_table.scope == "all"].n_points == 40).all())
 
 
