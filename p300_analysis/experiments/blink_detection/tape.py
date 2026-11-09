@@ -48,7 +48,7 @@ def tape_annotations(blinks, epochs, first_s):
         descriptions.append("blink")
     for row in epochs.itertuples():
         onsets.append(row.eeg_time_ms / 1000 - first_s)
-        durations.append(0.0)
+        durations.append(0.02)  # нулевую длительность браузер почти не показывает
         name = names.get(row.transition, str(row.transition))
         descriptions.append(f"{name} (blink)" if row.blink_analysis_window else name)
     return mne.Annotations(onsets, durations, descriptions)

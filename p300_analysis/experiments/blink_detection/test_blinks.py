@@ -46,7 +46,7 @@ class BlinkTests(unittest.TestCase):
     def test_detects_blinks_of_both_polarities(self):
         for polarity in (1.0, -1.0):
             raw = synthetic_raw(polarity=polarity)
-            signal, names = frontal_signal(raw)
+            signal, names, _ = frontal_signal(raw)
             self.assertEqual(names, ["Fp1-A1A2", "Fp2-A1A2"])
             detection = detect_blinks(signal, SFREQ)
             self.assertEqual(detection["polarity"], polarity)
@@ -57,7 +57,7 @@ class BlinkTests(unittest.TestCase):
 
     def test_epoch_flags(self):
         raw = synthetic_raw()
-        signal, _ = frontal_signal(raw)
+        signal, _, _ = frontal_signal(raw)
         detection = detect_blinks(signal, SFREQ)
         onsets = np.arange(1.0, 118.0, 1.0) * 1000
         flags = flag_epochs(onsets, detection["samples"] / SFREQ * 1000, detection["filtered"], SFREQ)
@@ -71,7 +71,7 @@ class BlinkTests(unittest.TestCase):
 
     def test_viewer_and_overview(self):
         raw = synthetic_raw()
-        signal, _ = frontal_signal(raw)
+        signal, _, _ = frontal_signal(raw)
         detection = detect_blinks(signal, SFREQ)
         detection["band"] = "1–10"
         onsets = np.arange(1.0, 118.0, 1.0) * 1000
@@ -133,6 +133,25 @@ class BlinkTests(unittest.TestCase):
         pairs = sorted(zip(np.round(notes.onset, 3), notes.description))
         self.assertEqual(pairs, [(5.0, "Reference→Test (blink)"), (5.1, "blink"),
                                  (9.0, "Test→Reference"), (11.9, "blink")])
+
+
+    def test_bad_frontal_channel_is_excluded(self):
+        raw = synthetic_raw(names=("Fp1", "Fp2", "Fpz", "O1"))
+        data = raw.get_data()
+        data[2] = 0.0                                   # Fpz не подключён
+        flat = mne.io.RawArray(data, raw.info, verbose=False)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            signal, names, excluded = frontal_signal(flat)
+        self.assertEqual(names, ["Fp1", "Fp2"])
+        self.assertIn("Fpz", excluded)
+        self.assertIn("плоский", output.getvalue())
+        rng = np.random.default_rng(1)
+        data[2] = np.cumsum(rng.normal(0, 30, data.shape[1])) * 1e-6 + rng.normal(0, 200, data.shape[1]) * 1e-6
+        noisy = mne.io.RawArray(data, raw.info, verbose=False)
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, names, excluded = frontal_signal(noisy)
+        self.assertEqual(names, ["Fp1", "Fp2"])
+        self.assertEqual(len(detect_blinks(frontal_signal(noisy)[0], SFREQ)["samples"]), len(BLINKS_S))
 
 
 if __name__ == "__main__":

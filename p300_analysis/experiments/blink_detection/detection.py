@@ -10,11 +10,40 @@ from blink_detection import settings as cfg
 from blink_detection.channels import frontal_channels
 
 
+def channel_quality(data_uv, sfreq, band=cfg.BLINK_BAND_HZ):
+    """Устойчивый разброс каждого канала в полосе поиска морганий, мкВ (1.4826·MAD)."""
+    filtered = mne.filter.filter_data(np.asarray(data_uv, float), sfreq, band[0], band[1], verbose=False)
+    median = np.median(filtered, axis=1, keepdims=True)
+    return 1.4826 * np.median(np.abs(filtered - median), axis=1)
+
+
 def frontal_signal(raw, wanted=cfg.FRONTAL_CHANNELS):
-    """Среднее лобных каналов в мкВ; читаются только эти каналы."""
+    """
+    Среднее исправных лобных каналов в мкВ; читаются только лобные каналы.
+
+    Канал исключается, если он плоский (разброс < FLAT_CHANNEL_UV), слишком шумный
+    (> NOISY_CHANNEL_UV) или при трёх и более каналах его разброс больше
+    NOISY_CHANNEL_RATIO × медианы остальных. Моргания редки и на разброс
+    (MAD) почти не влияют, а оторванный или «плавающий» электрод — влияет.
+    """
     names = frontal_channels(raw.ch_names, wanted)
     data = raw.get_data(picks=names) * 1e6
-    return data.mean(axis=0), names
+    spread = channel_quality(data, raw.info["sfreq"])
+    excluded = {}
+    for i, name in enumerate(names):
+        others = np.delete(spread, i)
+        if spread[i] < cfg.FLAT_CHANNEL_UV:
+            excluded[name] = f"плоский, разброс {spread[i]:.2f} мкВ"
+        elif spread[i] > cfg.NOISY_CHANNEL_UV:
+            excluded[name] = f"шумный, разброс {spread[i]:.0f} мкВ"
+        elif len(names) >= 3 and spread[i] > cfg.NOISY_CHANNEL_RATIO * np.median(others):
+            excluded[name] = f"разброс {spread[i]:.0f} мкВ — в {spread[i] / np.median(others):.1f} раза больше остальных"
+    keep = [i for i, name in enumerate(names) if name not in excluded]
+    if not keep:
+        raise ValueError(f"Все лобные каналы исключены: {excluded}. Задайте FRONTAL_CHANNELS в settings.py.")
+    for name, reason in excluded.items():
+        print(f"  Канал {name} не используется для поиска морганий: {reason}", flush=True)
+    return data[keep].mean(axis=0), [names[i] for i in keep], excluded
 
 
 def detect_blinks(signal_uv, sfreq, band=cfg.BLINK_BAND_HZ, polarity=cfg.BLINK_POLARITY,

@@ -58,7 +58,7 @@ def analyze_recording(center, recording, output_root, snippets=cfg.SAVE_BLINK_SN
     try:
         sfreq = raw.info["sfreq"]
         first_s = raw.first_samp / sfreq
-        signal, names = frontal_signal(raw)
+        signal, names, excluded = frontal_signal(raw)
         detection = detect_blinks(signal, sfreq)
         detection["band"] = "–".join(f"{value:g}" for value in cfg.BLINK_BAND_HZ)
         blink_ms = (detection["samples"] + raw.first_samp) / sfreq * 1000
@@ -83,6 +83,7 @@ def analyze_recording(center, recording, output_root, snippets=cfg.SAVE_BLINK_SN
         fig.savefig(folder / "blink_overview.png", dpi=cfg.DPI)
         plt.close(fig)
         summary = summarize(center, recording, table, detection, names, raw.n_times / sfreq)
+        summary["excluded_frontal_channels"] = "; ".join(f"{k}: {v}" for k, v in excluded.items())
         print(f"  каналы {summary['frontal_channels']}, порог {summary['threshold_uv']} мкВ; "
               f"морганий {summary['blinks']} ({summary['blinks_per_min']}/мин); "
               f"эпох с морганием: {summary['epochs_blink']}/{summary['epochs']} "
