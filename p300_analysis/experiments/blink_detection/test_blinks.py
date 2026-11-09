@@ -82,6 +82,8 @@ class BlinkTests(unittest.TestCase):
         fig, ax = plt.subplots()
         render(ax, raw, ["Fp1-A1A2", "Oz-A1A2"], 0.0, 10.0, epochs, blinks, "synthetic")
         self.assertEqual(len(ax.lines) - 10, 2)  # 10 вертикальных линий эпох + 2 канала
+        render(ax, raw, ["Fp1-A1A2", "Oz-A1A2"], 0.0, 10.0, epochs, blinks, "synthetic", band=None)
+        self.assertIn("без фильтра", ax.get_title(loc="left"))
         plt.close(fig)
         flagged = flagged_onsets(epochs, 0.0)
         self.assertTrue(len(flagged))

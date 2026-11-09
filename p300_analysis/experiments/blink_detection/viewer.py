@@ -6,7 +6,7 @@
 отмечаются смены цвета (эпохи) и найденные моргания.
 
 Клавиши: → / ← — следующее / предыдущее окно; n / p — следующая / предыдущая
-эпоха с морганием в окне −200…300 мс; q — выход.
+эпоха с морганием в окне −200…300 мс; + / − — масштаб; q — выход.
 """
 
 import argparse
@@ -54,10 +54,10 @@ def read_segment(raw, picks, start_s, length_s, band=cfg.VIEW_BAND_HZ):
     return times, data - data.mean(axis=1, keepdims=True)
 
 
-def render(ax, raw, picks, start_s, length_s, epochs, blinks, label):
-    """Рисует одно окно ленты."""
+def render(ax, raw, picks, start_s, length_s, epochs, blinks, label, band=cfg.VIEW_BAND_HZ):
+    """Рисует одно окно ленты; band=None — сырой сигнал без фильтрации."""
     ax.clear()
-    times, data = read_segment(raw, picks, start_s, length_s)
+    times, data = read_segment(raw, picks, start_s, length_s, band)
     end_s = start_s + length_s
     first_s = raw.first_samp / raw.info["sfreq"]
     if len(blinks):
@@ -84,7 +84,8 @@ def render(ax, raw, picks, start_s, length_s, epochs, blinks, label):
     ax.set_xlim(start_s, end_s)
     ax.set_ylim(offsets[-1] - cfg.VIEW_SPACING_UV, cfg.VIEW_SPACING_UV)
     ax.set_xlabel("Время записи, с")
-    ax.set_title(f"{label} · {start_s:.0f}–{end_s:.0f} с · эпох в окне: {shown} · "
+    band_text = "без фильтра" if band is None else f"{band[0]:g}–{band[1]:g} Гц"
+    ax.set_title(f"{label} · {start_s:.0f}–{end_s:.0f} с · {band_text} · эпох в окне: {shown} · "
                  f"шаг между каналами {cfg.VIEW_SPACING_UV:g} мкВ\n"
                  "линии: красная — Reference → Test, синяя — Test → Reference; "
                  "жёлтое — моргание; розовое — эпоха с морганием в окне −200…300 мс",
@@ -119,6 +120,10 @@ def main():
     parser.add_argument("--save", type=int, metavar="N",
                         help="Не открывать окно, а сохранить N картинок подряд в папку результатов")
     parser.add_argument("--all-channels", action="store_true", help="Все каналы ЭЭГ вместо VIEW_CHANNELS")
+    parser.add_argument("--raw", action="store_true", help="Сырой сигнал без фильтрации (вычитается только среднее окна)")
+    parser.add_argument("--band", type=float, nargs=2, metavar=("LOW", "HIGH"),
+                        help="Своя полоса фильтра, Гц, например --band 0.1 40")
+    parser.add_argument("--spacing", type=float, help="Расстояние между каналами, мкВ")
     args = parser.parse_args()
     configure_experiment([(args.center, 0)], cfg.EPOCH_TRANSITION)
     raw = mne.io.read_raw_bdf(BASE_DATA_DIR / f"center_{args.center}" / args.recording / FILE_NAMES["EEG"],
@@ -127,6 +132,9 @@ def main():
     picks = eeg if args.all_channels or cfg.VIEW_CHANNELS is None else find_channels(eeg, cfg.VIEW_CHANNELS)
     if not picks:
         raise SystemExit(f"Нет каналов из VIEW_CHANNELS среди {eeg}; используйте --all-channels")
+    band = None if args.raw else (tuple(args.band) if args.band else cfg.VIEW_BAND_HZ)
+    if args.spacing:
+        cfg.VIEW_SPACING_UV = args.spacing
     epochs, blinks = load_marks(args.center, args.recording)
     if not len(epochs):
         print("Нет результатов main.py для этой записи: эпохи и моргания не отмечаются.")
@@ -147,7 +155,7 @@ def main():
         folder.mkdir(parents=True, exist_ok=True)
         fig, ax = plt.subplots(figsize=(14, 7), layout="constrained")
         for _ in range(args.save):
-            render(ax, raw, picks, start, args.segment, epochs, blinks, label)
+            render(ax, raw, picks, start, args.segment, epochs, blinks, label, band)
             path = folder / f"tape_{start:07.1f}s.png"
             fig.savefig(path, dpi=110)
             print(f"сохранено: {path}")
@@ -163,13 +171,17 @@ def main():
     fig, ax = plt.subplots(figsize=(14, 7), layout="constrained")
 
     def show():
-        render(ax, raw, picks, state["start"], args.segment, epochs, blinks, label)
+        render(ax, raw, picks, state["start"], args.segment, epochs, blinks, label, band)
         fig.canvas.draw_idle()
 
     def on_key(event):
         moves = {"right": (step, +1), "left": (step, -1), "n": ("blink", +1), "p": ("blink", -1)}
         if event.key == "q":
             plt.close(fig)
+        elif event.key in ("+", "=", "-"):
+            # Масштаб: «+» — каналы крупнее (меньше шаг), «−» — мельче.
+            cfg.VIEW_SPACING_UV *= 1 / 1.5 if event.key in ("+", "=") else 1.5
+            show()
         elif event.key in moves:
             kind, direction = moves[event.key]
             state["start"] = next_start(state["start"], kind, direction, flagged, args.segment, duration)
