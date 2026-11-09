@@ -29,6 +29,7 @@ EPOCH_TRANSITION = "to_test"    # None — как в config.EPOCH_TRANSITION
 | [de_recalculation/](de_recalculation/README.md) | Пересчёт CIE XYZ → CAM16-UCS → Huang 2015; таблица dE, которую читает основной анализ |
 | [subject_analysis/](subject_analysis/README.md) | Предварительные графики и таблицы отдельного испытуемого |
 | [blink_detection/](blink_detection/README.md) | Автоматический поиск морганий, подсчёт затронутых эпох и лёгкий просмотр лент ЭЭГ |
+| [color_distance/](color_distance/README.md) | 40 средних по людям амплитуд N145 (центр × направление × контраст) против dE CAM16-UCS и их корреляция |
 | [contrast_measures/](contrast_measures/README.md) | Амплитуды P100 и N145 от контраста яркости и колбочкового контраста |
 | [epoch_count_analysis/](epoch_count_analysis/README.md) | SNR и корреляции показателей VEP от числа эпох на человека |
 | [sync_quality_analysis/](sync_quality_analysis/README.md) | Метрики сопоставления EEG-триггеров и JSON-событий |
