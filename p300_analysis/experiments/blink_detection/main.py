@@ -84,7 +84,8 @@ def analyze_recording(center, recording, output_root, snippets=cfg.SAVE_BLINK_SN
         plt.close(fig)
         summary = summarize(center, recording, table, detection, names, raw.n_times / sfreq)
         summary["excluded_frontal_channels"] = "; ".join(f"{k}: {v}" for k, v in excluded.items())
-        print(f"  каналы {summary['frontal_channels']}, порог {summary['threshold_uv']} мкВ; "
+        print(f"  каналы {summary['frontal_channels']}, знак {summary['polarity']:+.0f} "
+              f"({'холмы' if summary['polarity'] > 0 else 'провалы'}), порог {summary['threshold_uv']} мкВ; "
               f"морганий {summary['blinks']} ({summary['blinks_per_min']}/мин); "
               f"эпох с морганием: {summary['epochs_blink']}/{summary['epochs']} "
               f"({summary['epochs_blink_pct']}%), в окне −200…300 мс: "
@@ -93,7 +94,8 @@ def analyze_recording(center, recording, output_root, snippets=cfg.SAVE_BLINK_SN
         print(f"  Таблицы: {folder / 'blinks.csv'} (время, амплитуда, номера эпох), "
               f"{folder / 'blink_epochs.csv'}", flush=True)
         if snippets:
-            count = save_snippets(raw, blinks, table, folder / "blink_snippets", recording)
+            count = save_snippets(raw, blinks, table, folder / "blink_snippets", recording,
+                                  detection["polarity"])
             print(f"  Картинки морганий: {count} в {folder / 'blink_snippets'}", flush=True)
         if tape:
             open_tape(raw, blinks, table, f"center {center} / {recording}: морганий {len(blinks)}")

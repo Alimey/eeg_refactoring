@@ -66,7 +66,7 @@ def open_tape(raw, blinks, epochs, title):
              title=title, show_scrollbars=True, remove_dc=True, block=True)
 
 
-def save_snippets(raw, blinks, epochs, folder, label):
+def save_snippets(raw, blinks, epochs, folder, label, polarity=None):
     """По картинке на моргание: кусочек ленты SNIPPET_S с морганием в центре."""
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.glob("blink_*.png"):
@@ -77,13 +77,16 @@ def save_snippets(raw, blinks, epochs, folder, label):
     rows = blinks if cfg.SNIPPET_MAX is None else blinks.head(cfg.SNIPPET_MAX)
     fig = Figure(figsize=(9, 6), layout="constrained")
     ax = fig.add_subplot()
+    band_text = "без фильтра" if band is None else f"{band[0]:g}–{band[1]:g} Гц"
+    sign_text = "" if polarity is None else (" · искались холмы на Fp" if polarity > 0
+                                             else " · искались провалы на Fp")
     saved = 0
     for row in rows.itertuples():
         start = float(np.clip(row.time_s - cfg.SNIPPET_S / 2, 0, max(0.0, duration - cfg.SNIPPET_S)))
         render(ax, raw, picks, start, cfg.SNIPPET_S, epochs, blinks, label, band)
         hit = row.epochs_analysis_window or "нет"
         ax.set_title(f"{label} · моргание {row.blink} · {row.time_s:.2f} с · {row.amplitude_uv:.0f} мкВ · "
-                     f"{'без фильтра' if band is None else f'{band[0]:g}–{band[1]:g} Гц'}\n"
+                     f"{band_text}{sign_text}\n"
                      f"эпохи с морганием в окне −200…300 мс: {hit}", fontsize=9, loc="left")
         fig.savefig(folder / f"blink_{row.blink:04d}_{row.time_s:08.2f}s.png", dpi=cfg.SNIPPET_DPI)
         saved += 1

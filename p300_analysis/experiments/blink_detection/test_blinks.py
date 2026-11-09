@@ -48,7 +48,7 @@ class BlinkTests(unittest.TestCase):
             raw = synthetic_raw(polarity=polarity)
             signal, names, _ = frontal_signal(raw)
             self.assertEqual(names, ["Fp1-A1A2", "Fp2-A1A2"])
-            detection = detect_blinks(signal, SFREQ)
+            detection = detect_blinks(signal, SFREQ, polarity="auto")
             self.assertEqual(detection["polarity"], polarity)
             found = detection["samples"] / SFREQ
             self.assertEqual(len(found), len(BLINKS_S))
@@ -152,6 +152,14 @@ class BlinkTests(unittest.TestCase):
             _, names, excluded = frontal_signal(noisy)
         self.assertEqual(names, ["Fp1", "Fp2"])
         self.assertEqual(len(detect_blinks(frontal_signal(noisy)[0], SFREQ)["samples"]), len(BLINKS_S))
+
+
+    def test_fixed_polarity_ignores_troughs(self):
+        # Отрицательные волны при знаке +1 морганиями не считаются.
+        raw = synthetic_raw(polarity=-1.0)
+        signal, _, _ = frontal_signal(raw)
+        self.assertEqual(len(detect_blinks(signal, SFREQ, polarity=1.0)["samples"]), 0)
+        self.assertEqual(len(detect_blinks(signal, SFREQ, polarity=-1.0)["samples"]), len(BLINKS_S))
 
 
 if __name__ == "__main__":

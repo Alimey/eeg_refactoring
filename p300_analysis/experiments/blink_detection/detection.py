@@ -58,6 +58,7 @@ def detect_blinks(signal_uv, sfreq, band=cfg.BLINK_BAND_HZ, polarity=cfg.BLINK_P
     filtered = mne.filter.filter_data(np.asarray(signal_uv, float), sfreq, band[0], band[1], verbose=False)
     if polarity == "auto":
         polarity = 1.0 if skew(filtered) >= 0 else -1.0
+    polarity = float(polarity)
     oriented = filtered * polarity
     median = float(np.median(oriented))
     spread = 1.4826 * float(np.median(np.abs(oriented - median)))
