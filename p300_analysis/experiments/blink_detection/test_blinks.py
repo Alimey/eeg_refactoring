@@ -28,7 +28,8 @@ BLINKS_S = np.array([5.3, 12.1, 20.7, 33.4, 47.9, 61.2, 75.55, 88.8, 101.0, 112.
 def synthetic_raw(names=("Fp1-A1A2", "Fp2-A1A2", "Oz-A1A2", "O1-A1A2"), polarity=1.0):
     rng = np.random.default_rng(3)
     times = np.arange(int(120 * SFREQ)) / SFREQ
-    blink = sum(np.exp(-.5 * ((times - t) / .08) ** 2) for t in BLINKS_S) * 150 * polarity
+    signs = np.broadcast_to(polarity, (len(BLINKS_S),))
+    blink = sum(sign * np.exp(-.5 * ((times - t) / .08) ** 2) for t, sign in zip(BLINKS_S, signs)) * 150
     data = rng.normal(0, 8, (len(names), len(times))) + 10 * np.sin(2 * np.pi * 10 * times)
     data[:2] += blink
     data[2:] += blink * .05
@@ -96,12 +97,13 @@ class BlinkTests(unittest.TestCase):
 
     def test_analyze_recording_outputs(self):
         import blink_detection.main as app
+        signs = np.tile([1, -1], 5)
         onsets = np.arange(1.0, 118.0, 1.0) * 1000
         metadata = pd.DataFrame(dict(eeg_time_ms=onsets, direction=np.tile(["+a", "-a", "+b", "-b"], 30)[:len(onsets)],
                                      dE=3, transition="to_test"))
         with tempfile.TemporaryDirectory() as tmp, \
                 patch.object(app, "epoch_metadata", return_value=metadata), \
-                patch.object(app.mne.io, "read_raw_bdf", return_value=synthetic_raw()), \
+                patch.object(app.mne.io, "read_raw_bdf", return_value=synthetic_raw(polarity=signs)), \
                 contextlib.redirect_stdout(io.StringIO()):
             summary = app.analyze_recording(0, "synthetic", tmp)
             folder = next(Path(tmp).rglob("synthetic"))
@@ -111,12 +113,17 @@ class BlinkTests(unittest.TestCase):
             epochs = pd.read_csv(folder / "epochs.csv")
             snippets = sorted((folder / "blink_snippets").glob("blink_*.png"))
         self.assertEqual(summary["blinks"], len(BLINKS_S))
+        self.assertEqual(summary["polarity"], "both")
+        self.assertEqual(summary["blinks_positive"], 5)
+        self.assertEqual(summary["blinks_negative"], 5)
         self.assertEqual(summary["epochs"], len(onsets))
         self.assertGreater(summary["epochs_blink_analysis_window"], 0)
         self.assertTrue({"epochs.csv", "blinks.csv", "blink_overview.png",
                          "blink_epochs_by_condition.csv"} <= files)
         np.testing.assert_allclose(blinks.time_s, BLINKS_S, atol=0.02)
         self.assertTrue((blinks.amplitude_uv > 100).all())
+        np.testing.assert_array_equal(blinks.polarity, signs)
+        np.testing.assert_allclose(blinks.signed_amplitude_uv, blinks.amplitude_uv * signs)
         self.assertEqual(len(snippets), len(BLINKS_S))
         self.assertEqual(list(epochs.epoch_number), list(range(1, len(onsets) + 1)))
         # Номера эпох у морганий совпадают с флагами эпох.
@@ -160,6 +167,34 @@ class BlinkTests(unittest.TestCase):
         signal, _, _ = frontal_signal(raw)
         self.assertEqual(len(detect_blinks(signal, SFREQ, polarity=1.0)["samples"]), 0)
         self.assertEqual(len(detect_blinks(signal, SFREQ, polarity=-1.0)["samples"]), len(BLINKS_S))
+
+    def test_both_finds_mixed_polarities_in_one_recording(self):
+        signs = np.tile([1, -1], 5)
+        signal, _, _ = frontal_signal(synthetic_raw(polarity=signs))
+        detection = detect_blinks(signal, SFREQ, polarity="both")
+        np.testing.assert_allclose(detection["samples"] / SFREQ, BLINKS_S, atol=.02)
+        np.testing.assert_array_equal(detection["polarities"], signs)
+        self.assertEqual(set(detection["thresholds_uv"]), {1, -1})
+
+    def test_opposite_close_peaks_keep_only_larger_amplitude(self):
+        times = np.arange(int(5 * SFREQ)) / SFREQ
+        signal = (100 * np.exp(-.5 * ((times - 1) / .035) ** 2)
+                  - 120 * np.exp(-.5 * ((times - 1.16) / .035) ** 2)
+                  + 90 * np.exp(-.5 * ((times - 3) / .035) ** 2))
+        with patch("blink_detection.detection.mne.filter.filter_data", return_value=signal):
+            detection = detect_blinks(signal, SFREQ, polarity="both")
+        np.testing.assert_allclose(detection["samples"] / SFREQ, [1.16, 3], atol=1 / SFREQ)
+        np.testing.assert_array_equal(detection["polarities"], [-1, 1])
+        self.assertTrue((np.diff(detection["samples"]) >= .3 * SFREQ).all())
+
+    def test_both_handles_no_peaks(self):
+        result = detect_blinks(np.zeros(int(10 * SFREQ)), SFREQ, polarity="both")
+        self.assertEqual(len(result["samples"]), 0)
+        self.assertEqual(len(result["polarities"]), 0)
+
+    def test_invalid_polarity_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "BLINK_POLARITY"):
+            detect_blinks(np.zeros(int(10 * SFREQ)), SFREQ, polarity=0)
 
 
 if __name__ == "__main__":

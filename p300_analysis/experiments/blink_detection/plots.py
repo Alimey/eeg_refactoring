@@ -16,29 +16,36 @@ def envelope(signal, sfreq, max_bins=4000):
 
 
 def plot_overview(label, detection, sfreq, epochs_table):
-    oriented = detection["filtered"] * detection["polarity"]
+    both = detection["polarity"] == "both"
+    oriented = detection["filtered"] * (1 if both else detection["polarity"])
     oriented = oriented - np.median(oriented)
     fig = plt.figure(figsize=(14, 8), layout="constrained")
     grid = fig.add_gridspec(2, 2, height_ratios=(1.1, 1))
     ax = fig.add_subplot(grid[0, :])
     times, low, high = envelope(oriented, sfreq)
     ax.fill_between(times, low, high, color="#555555", linewidth=0)
-    ax.axhline(detection["threshold_uv"], color="#C0392B", linewidth=1, linestyle="--",
-               label=f"Порог {detection['threshold_uv']:.0f} мкВ")
     peaks = detection["samples"]
-    ax.plot(peaks / sfreq / 60, oriented[peaks], "v", color="#C0392B", markersize=4,
-            label=f"Моргания: {len(peaks)}")
+    for sign, threshold in detection["thresholds_uv"].items():
+        color = "#C0392B" if sign > 0 else "#2471A3"
+        plotted_sign = sign if both else 1
+        ax.axhline(plotted_sign * threshold, color=color, linewidth=1, linestyle="--",
+                   label=f"Порог {sign:+.0f}: {threshold:.0f} мкВ")
+        selected = peaks[detection["polarities"] == sign]
+        ax.plot(selected / sfreq / 60, oriented[selected], "v" if plotted_sign > 0 else "^",
+                color=color, markersize=4, label=f"Пики {sign:+.0f}: {len(selected)}")
     ax.set_xlabel("Время записи, мин")
     ax.set_ylabel("Лобный сигнал, мкВ")
-    ax.set_title(f"{label}: лобный сигнал {detection['band']} Гц, знак {detection['polarity']:+.0f}",
+    sign_text = "обе полярности" if both else f"знак {detection['polarity']:+.0f}"
+    ax.set_title(f"{label}: лобный сигнал {detection['band']} Гц, {sign_text}",
                  loc="left")
     ax.legend(frameon=False, loc="upper right")
 
     ax = fig.add_subplot(grid[1, 0])
     if len(peaks):
         ax.hist(detection["amplitudes_uv"], bins=30, color="#7F8C8D")
-    ax.axvline(detection["threshold_uv"], color="#C0392B", linestyle="--")
-    ax.set_xlabel("Амплитуда моргания, мкВ")
+    for sign, threshold in detection["thresholds_uv"].items():
+        ax.axvline(threshold, color="#C0392B" if sign > 0 else "#2471A3", linestyle="--")
+    ax.set_xlabel("Модуль амплитуды моргания, мкВ")
     ax.set_ylabel("Число")
     ax.set_title("Амплитуды найденных морганий", loc="left")
 

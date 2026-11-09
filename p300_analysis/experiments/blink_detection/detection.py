@@ -1,5 +1,7 @@
 """Автоматический поиск морганий по лобным каналам и пометка эпох."""
 
+from bisect import bisect_left
+
 import mne
 import numpy as np
 import pandas as pd
@@ -58,18 +60,39 @@ def detect_blinks(signal_uv, sfreq, band=cfg.BLINK_BAND_HZ, polarity=cfg.BLINK_P
     filtered = mne.filter.filter_data(np.asarray(signal_uv, float), sfreq, band[0], band[1], verbose=False)
     if polarity == "auto":
         polarity = 1.0 if skew(filtered) >= 0 else -1.0
-    polarity = float(polarity)
-    oriented = filtered * polarity
-    median = float(np.median(oriented))
-    spread = 1.4826 * float(np.median(np.abs(oriented - median)))
-    threshold = max(min_uv, median + robust_z * spread)
+    if polarity != "both":
+        polarity = float(polarity)
+        if polarity not in (-1.0, 1.0):
+            raise ValueError('BLINK_POLARITY: допустимы "both", "auto", +1 или -1')
+    signs = (1.0, -1.0) if polarity == "both" else (polarity,)
     to_samples = sfreq / 1000.0
-    peaks, props = find_peaks(oriented, height=threshold,
-                              distance=max(1, int(min_interval_ms * to_samples)),
-                              width=(width_ms[0] * to_samples, width_ms[1] * to_samples),
-                              rel_height=0.5)
-    return dict(samples=peaks, amplitudes_uv=oriented[peaks] - median,
-                widths_ms=props["widths"] / to_samples, threshold_uv=threshold - median,
+    distance = max(1, int(min_interval_ms * to_samples))
+    candidates, thresholds = [], {}
+    for sign in signs:
+        oriented = filtered * sign
+        median = float(np.median(oriented))
+        spread = 1.4826 * float(np.median(np.abs(oriented - median)))
+        threshold = max(min_uv, median + robust_z * spread)
+        peaks, props = find_peaks(oriented, height=threshold, distance=distance,
+                                 width=(width_ms[0] * to_samples, width_ms[1] * to_samples),
+                                 rel_height=0.5)
+        thresholds[sign] = threshold - median
+        candidates.extend((int(peak), float(oriented[peak] - median), float(width / to_samples), sign)
+                          for peak, width in zip(peaks, props["widths"]))
+    # Один интервал для обоих знаков: из близких экстремумов остаётся сильнейший.
+    kept, samples = [], []
+    for candidate in sorted(candidates, key=lambda item: (-item[1], item[0])):
+        peak = candidate[0]
+        pos = bisect_left(samples, peak)
+        if (pos and peak - samples[pos - 1] < distance) or (pos < len(samples) and samples[pos] - peak < distance):
+            continue
+        samples.insert(pos, peak)
+        kept.insert(pos, candidate)
+    return dict(samples=np.asarray(samples, dtype=int),
+                amplitudes_uv=np.array([row[1] for row in kept]),
+                widths_ms=np.array([row[2] for row in kept]),
+                polarities=np.array([row[3] for row in kept], dtype=int),
+                threshold_uv=max(thresholds.values()), thresholds_uv=thresholds,
                 polarity=polarity, filtered=filtered)
 
 
@@ -111,11 +134,12 @@ def blinks_table(blink_ms, detection, epochs_table, first_s):
     номера эпох (epoch_number, с 1), чьё окно −200…300 мс или вся эпоха им задеты.
     """
     rows = []
-    for number, (time_ms, amplitude, width) in enumerate(
-            zip(blink_ms, detection["amplitudes_uv"], detection["widths_ms"]), start=1):
+    for number, (time_ms, amplitude, width, sign) in enumerate(
+            zip(blink_ms, detection["amplitudes_uv"], detection["widths_ms"], detection["polarities"]), start=1):
         rows.append(dict(blink=number, time_s=round(time_ms / 1000 - first_s, 3),
-                         amplitude_uv=round(float(amplitude), 1), width_ms=round(float(width), 1)))
-    table = pd.DataFrame(rows, columns=["blink", "time_s", "amplitude_uv", "width_ms"])
+                         amplitude_uv=round(float(amplitude), 1), width_ms=round(float(width), 1),
+                         polarity=int(sign), signed_amplitude_uv=round(float(amplitude * sign), 1)))
+    table = pd.DataFrame(rows, columns=["blink", "time_s", "amplitude_uv", "width_ms", "polarity", "signed_amplitude_uv"])
     for name in ("analysis", "epoch"):
         hits = {}
         for epoch_number, ids in zip(epochs_table.epoch_number, epochs_table[f"blink_ids_{name}"]):

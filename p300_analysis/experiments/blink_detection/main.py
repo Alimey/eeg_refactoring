@@ -38,6 +38,10 @@ def summarize(center, recording, table, detection, names, duration_s):
     return dict(
         center=center, recording=recording, transition_mode=transition_mode(),
         frontal_channels=";".join(names), polarity=detection["polarity"],
+        blinks_positive=int((detection["polarities"] > 0).sum()),
+        blinks_negative=int((detection["polarities"] < 0).sum()),
+        threshold_positive_uv=detection["thresholds_uv"].get(1.0, float("nan")),
+        threshold_negative_uv=detection["thresholds_uv"].get(-1.0, float("nan")),
         threshold_uv=round(detection["threshold_uv"], 1), blinks=len(detection["samples"]),
         blinks_per_min=round(len(detection["samples"]) / duration_s * 60, 2), epochs=n,
         epochs_blink=int(table.blink_epoch.sum()),
@@ -84,9 +88,11 @@ def analyze_recording(center, recording, output_root, snippets=cfg.SAVE_BLINK_SN
         plt.close(fig)
         summary = summarize(center, recording, table, detection, names, raw.n_times / sfreq)
         summary["excluded_frontal_channels"] = "; ".join(f"{k}: {v}" for k, v in excluded.items())
-        print(f"  каналы {summary['frontal_channels']}, знак {summary['polarity']:+.0f} "
-              f"({'холмы' if summary['polarity'] > 0 else 'провалы'}), порог {summary['threshold_uv']} мкВ; "
+        sign_text = "обе полярности" if summary["polarity"] == "both" else f"знак {summary['polarity']:+.0f}"
+        threshold_text = "; ".join(f"{sign:+.0f}: {value:.1f} мкВ" for sign, value in detection["thresholds_uv"].items())
+        print(f"  каналы {summary['frontal_channels']}, {sign_text}, порог {threshold_text}; "
               f"морганий {summary['blinks']} ({summary['blinks_per_min']}/мин); "
+              f"положительных {summary['blinks_positive']}, отрицательных {summary['blinks_negative']}; "
               f"эпох с морганием: {summary['epochs_blink']}/{summary['epochs']} "
               f"({summary['epochs_blink_pct']}%), в окне −200…300 мс: "
               f"{summary['epochs_blink_analysis_window']} ({summary['epochs_blink_analysis_window_pct']}%); "
