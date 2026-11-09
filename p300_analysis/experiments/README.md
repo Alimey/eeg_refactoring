@@ -1,7 +1,8 @@
 # Дополнительные исследования
 
 Основной анализ ранних VEP — в [p300_analysis/](../README.md).
-Здесь — отдельные исследования. Они используют модули и `config.py` основного
+Каждое новое исследование размещается в отдельной подпапке `experiments/`.
+Исследования используют модули и `config.py` основного
 анализа, а результаты сохраняют в собственную папку `results/` внутри
 папки эксперимента. В общей `p300_analysis/results/` — только основной анализ. Запуск — из корня
 репозитория, например `python p300_analysis/experiments/vep_components/main.py --center 0`.
@@ -29,6 +30,7 @@ EPOCH_TRANSITION = "to_test"    # None — как в config.EPOCH_TRANSITION
 | [de_recalculation/](de_recalculation/README.md) | Пересчёт CIE XYZ → CAM16-UCS → Huang 2015; таблица dE, которую читает основной анализ |
 | [subject_analysis/](subject_analysis/README.md) | Предварительные графики и таблицы отдельного испытуемого |
 | [blink_detection/](blink_detection/README.md) | Автоматический поиск морганий, подсчёт затронутых эпох и лёгкий просмотр лент ЭЭГ |
+| [counting_accuracy/](counting_accuracy/README.md) | Доля точных подсчётов и величина ошибок по answers.json для каждого испытуемого |
 | [color_distance/](color_distance/README.md) | 40 средних по людям амплитуд N145 (центр × направление × контраст) против dE CAM16-UCS и их корреляция |
 | [stress_analysis/](stress_analysis/README.md) | STRESS, Пирсон и Спирмен для ΔE и средних амплитуд по условиям; возможен расчёт из таблицы color_distance без EEG |
 | [contrast_measures/](contrast_measures/README.md) | Амплитуды P100 и N145 от контраста яркости и колбочкового контраста |

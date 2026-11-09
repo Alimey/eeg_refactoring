@@ -1,0 +1,61 @@
+"""Точное совпадение и величина ошибки в каждом сохранённом ответе."""
+
+import json
+import math
+from numbers import Real
+
+import numpy as np
+import pandas as pd
+
+COLUMNS = ["answer_number", "time_s", "participant_answer", "correct_answer", "status",
+           "is_correct", "error", "absolute_error", "absolute_relative_error_pct"]
+
+
+def valid_count(value):
+    return (isinstance(value, Real) and not isinstance(value, bool)
+            and math.isfinite(value) and value >= 0 and float(value).is_integer())
+
+
+def analyze_answers(records):
+    if not isinstance(records, list):
+        raise ValueError("answers.json должен содержать список ответов")
+    rows = []
+    for i, record in enumerate(records, 1):
+        if not isinstance(record, dict):
+            raise ValueError(f"Ответ {i}: ожидался объект JSON")
+        answer, correct = record.get("participant_answer"), record.get("correct_answer")
+        row = dict(answer_number=i, time_s=record.get("time"), participant_answer=answer,
+                   correct_answer=correct, status="ok", is_correct=np.nan, error=np.nan,
+                   absolute_error=np.nan, absolute_relative_error_pct=np.nan)
+        if not valid_count(correct):
+            row["status"] = "invalid_correct_answer"
+        elif not valid_count(answer):
+            row.update(status="invalid_participant_answer", is_correct=0)
+        else:
+            error = answer - correct
+            row.update(is_correct=int(answer == correct), error=error, absolute_error=abs(error))
+            if correct > 0:
+                row["absolute_relative_error_pct"] = 100 * abs(error) / correct
+        rows.append(row)
+    table = pd.DataFrame(rows, columns=COLUMNS)
+    eligible = table.is_correct.notna()
+    valid = table.status == "ok"
+    n_scored = int(eligible.sum())
+    n_correct = int(table.is_correct.sum())
+    summary = dict(
+        status="ok" if len(table) and valid.all() else ("partial" if n_scored else "no_scored_answers"),
+        n_answers=len(table), n_scored=n_scored, n_valid_pairs=int(valid.sum()),
+        n_correct=n_correct, n_incorrect=int((valid & (table.is_correct == 0)).sum()),
+        n_invalid_participant=int((table.status == "invalid_participant_answer").sum()),
+        n_invalid_correct=int((table.status == "invalid_correct_answer").sum()),
+        trust_coefficient=n_correct / n_scored if n_scored else np.nan,
+        mean_absolute_error=table.absolute_error.mean(), mean_signed_error=table.error.mean(),
+        mean_absolute_relative_error_pct=table.absolute_relative_error_pct.mean(),
+        n_relative_errors=int(table.absolute_relative_error_pct.notna().sum()),
+    )
+    return table, summary
+
+
+def load_answers(path):
+    with path.open(encoding="utf-8-sig") as stream:
+        return analyze_answers(json.load(stream))

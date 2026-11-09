@@ -1,0 +1,92 @@
+import contextlib
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import numpy as np
+import pandas as pd
+
+from counting_accuracy.analysis import analyze_answers
+from counting_accuracy import main as app
+
+
+class CountingTests(unittest.TestCase):
+    def test_exact_fraction_and_error_magnitude(self):
+        records = [dict(participant_answer=a, correct_answer=c)
+                   for a, c in [(100, 100), (99, 100), (120, 100), (90, 100)]]
+        table, summary = analyze_answers(records)
+        self.assertEqual(summary['trust_coefficient'], .25)
+        self.assertEqual(summary['n_correct'], 1)
+        self.assertEqual(summary['n_incorrect'], 3)
+        self.assertEqual(summary['mean_absolute_error'], 7.75)
+        self.assertEqual(summary['mean_signed_error'], 2.25)
+        self.assertEqual(summary['mean_absolute_relative_error_pct'], 7.75)
+        self.assertEqual(table.error.tolist(), [0, -1, 20, -10])
+
+    def test_missing_answers_do_not_inflate_fraction(self):
+        _, summary = analyze_answers([
+            dict(participant_answer=10, correct_answer=10),
+            dict(correct_answer=10),
+            dict(participant_answer='ten', correct_answer=10),
+            dict(participant_answer=10),
+        ])
+        self.assertAlmostEqual(summary['trust_coefficient'], 1 / 3)
+        self.assertEqual(summary['n_invalid_participant'], 2)
+        self.assertEqual(summary['n_invalid_correct'], 1)
+        self.assertEqual(summary['n_valid_pairs'], 1)
+        self.assertEqual(summary['status'], 'partial')
+
+    def test_zero_counts_and_empty_data(self):
+        _, summary = analyze_answers([dict(participant_answer=0, correct_answer=0),
+                                      dict(participant_answer=3, correct_answer=0)])
+        self.assertEqual(summary['trust_coefficient'], .5)
+        self.assertEqual(summary['mean_absolute_error'], 1.5)
+        self.assertEqual(summary['n_relative_errors'], 0)
+        self.assertTrue(np.isnan(summary['mean_absolute_relative_error_pct']))
+        _, empty = analyze_answers([])
+        self.assertTrue(np.isnan(empty['trust_coefficient']))
+        self.assertEqual(empty['n_scored'], 0)
+
+    def test_invalid_counts_and_structure(self):
+        for value in [-1, 1.5, True, '10', np.inf, np.nan]:
+            _, summary = analyze_answers([dict(participant_answer=value, correct_answer=10)])
+            self.assertEqual(summary['trust_coefficient'], 0)
+            self.assertEqual(summary['n_invalid_participant'], 1)
+        for records in [{}, [3]]:
+            with self.assertRaises(ValueError):
+                analyze_answers(records)
+
+    def test_files_and_missing_recording_without_bdf(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'data' / 'center_0' / 'first'
+            source.mkdir(parents=True)
+            (source / 'answers.json').write_text(json.dumps([
+                dict(time=1, participant_answer=12, correct_answer=12),
+                dict(time=2, participant_answer=11, correct_answer=12),
+            ]), encoding='utf-8-sig')
+            with patch.object(app.config, 'DATA_FOLDERS_DICT', {0: ['first', 'missing']}), \
+                    patch.object(app.cfg, 'DPI', 40), contextlib.redirect_stdout(io.StringIO()):
+                summary, errors = app.run([(0, 0), (0, 1)], root / 'data', root / 'output')
+            self.assertEqual(len(errors), 1)
+            self.assertEqual(summary.iloc[0].trust_coefficient, .5)
+            self.assertTrue(np.isnan(summary.iloc[1].trust_coefficient))
+            self.assertEqual(summary.iloc[1].status, 'input_error')
+            saved = pd.read_csv(root / 'output' / 'summary.csv')
+            self.assertEqual(len(saved), 2)
+            self.assertTrue((root / 'output' / '0_center' / 'counting_accuracy.png').is_file())
+            for recording in ['first', 'missing']:
+                folder = root / 'output' / '0_center' / recording
+                self.assertTrue({'summary.csv', 'answers.csv', 'counting_errors.png'} <=
+                                {p.name for p in folder.iterdir()})
+
+
+if __name__ == '__main__':
+    unittest.main()
