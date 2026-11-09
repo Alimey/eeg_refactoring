@@ -45,8 +45,9 @@ def save_results(table, folder):
     means.to_csv(folder / "condition_means.csv", index=False)
     stats_table.to_csv(folder / "correlations.csv", index=False)
     for column, label in cfg.DE_COLUMNS.items():
-        row = stats_table[(stats_table.dE_column == column) & (stats_table.scope == "all")].iloc[0]
-        fig = plot_distance(means, column, label, row, ylabel())
+        column_stats = stats_table[stats_table.dE_column == column]
+        row = column_stats[column_stats.scope == "all"].iloc[0]
+        fig = plot_distance(means, column, label, column_stats, ylabel())
         fig.savefig(folder / f"distance_vs_{column}.png", dpi=cfg.DPI)
         plt.close(fig)
         print(f"{label}: {row.n_points} условий, r = {row.pearson_r:+.3f} (p = {row.pearson_p:.3g}), "
