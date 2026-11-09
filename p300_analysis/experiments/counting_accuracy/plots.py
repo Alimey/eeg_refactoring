@@ -1,6 +1,7 @@
 """Точность ответов по записям и ошибки отдельных подсчётов."""
 
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
 import numpy as np
 
 
@@ -11,9 +12,10 @@ def plot_subject(table, recording, center):
     axes[0].plot(valid.answer_number, valid.participant_answer, "o-", ms=3, lw=1, label="Ответ испытуемого")
     axes[0].set_ylabel("Число стимулов")
     axes[0].legend(frameon=False)
-    axes[1].bar(valid.answer_number, valid.error, color="#537FA8", width=.7)
+    relative = valid[valid.relative_error_pct.notna()]
+    axes[1].bar(relative.answer_number, relative.relative_error_pct, color="#537FA8", width=.7)
     axes[1].axhline(0, color="0.4", lw=.8)
-    axes[1].set_ylabel("Ответ − правильное число")
+    axes[1].set_ylabel("Ошибка подсчёта, %")
     axes[2].plot(table.answer_number, table.count_score, "o-", color="#33856B", ms=3, lw=1)
     axes[2].set(xlabel="Номер подсчёта", ylabel="Близость ответа, k", ylim=(-.05, 1.05))
     for ax in axes:
@@ -22,6 +24,36 @@ def plot_subject(table, recording, center):
     invalid = int((table.status != "ok").sum())
     fig.suptitle(f"Испытуемый от {recording} · центр {center}" +
                  (f" · неполных/некорректных ответов: {invalid}" if invalid else ""))
+    return fig
+
+
+def plot_error_distribution(table, recording, center):
+    values = table.relative_error_pct.dropna().to_numpy(float)
+    fig, (hist, box) = plt.subplots(2, 1, figsize=(9, 5.5), sharex=True,
+                                   gridspec_kw={"height_ratios": [3, 1]}, layout="constrained")
+    if len(values):
+        hist.hist(values, bins=min(15, max(5, int(np.sqrt(len(values))))),
+                  color="#537FA8", edgecolor="white", alpha=.85)
+        hist.axvline(np.median(values), color="#C97824", lw=1.5, linestyle="--", label="Медиана")
+        box.boxplot(values, vert=False, widths=.35, whis=(5, 95), showfliers=False,
+                    patch_artist=True, boxprops={"facecolor": "#D6E3ED", "edgecolor": "#537FA8"},
+                    medianprops={"color": "#C97824", "linewidth": 1.5})
+        offsets = np.random.default_rng(0).uniform(-.1, .1, len(values))
+        box.scatter(values, 1 + offsets, s=16, alpha=.65, color="#315E85", zorder=3)
+    else:
+        hist.text(.5, .5, "Нет ответов с определённой процентной ошибкой",
+                  transform=hist.transAxes, ha="center", va="center")
+    for ax in (hist, box):
+        ax.axvline(0, color="0.35", linewidth=1, label="Точный ответ")
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.grid(axis="x", alpha=.15)
+    hist.set_ylabel("Число подсчётов")
+    hist.yaxis.set_major_locator(MaxNLocator(integer=True))
+    hist.legend(frameon=False, fontsize=9)
+    box.set(yticks=[], ylim=(.65, 1.35), xlabel="Ошибка подсчёта, % (− недосчёт; + пересчёт)")
+    box.set_title("Точки — ответы; ящик — 25–75%; усы — 5–95% распределения", fontsize=9)
+    fig.suptitle(f"Испытуемый от {recording} · центр {center}\n"
+                 f"Ошибка ответов: показано {len(values)} из {len(table)} подсчётов", fontsize=12)
     return fig
 
 

@@ -31,6 +31,11 @@ class CountingTests(unittest.TestCase):
         self.assertEqual(summary['mean_signed_error'], 2.25)
         self.assertEqual(summary['mean_absolute_relative_error_pct'], 7.75)
         self.assertEqual(table.error.tolist(), [0, -1, 20, -10])
+        np.testing.assert_allclose(table.relative_error_pct, [0, -1, 20, -10])
+        self.assertEqual(summary['mean_relative_error_pct'], 2.25)
+        self.assertEqual(summary['median_relative_error_pct'], -.5)
+        self.assertAlmostEqual(summary['p05_relative_error_pct'], -8.65)
+        self.assertAlmostEqual(summary['p95_relative_error_pct'], 17)
 
     def test_symmetric_relative_penalty_and_clipping_before_averaging(self):
         table, summary = analyze_answers([
@@ -42,6 +47,7 @@ class CountingTests(unittest.TestCase):
         self.assertAlmostEqual(summary['trust_coefficient'], 4.68 / 8)
         self.assertEqual(summary['exact_accuracy'], 0)
         self.assertEqual(table.iloc[-1].absolute_relative_error_pct, 300)
+        self.assertEqual(table.iloc[-1].relative_error_pct, 300)
         _, mixed = analyze_answers([dict(participant_answer=100, correct_answer=100),
                                     dict(participant_answer=400, correct_answer=100)])
         self.assertEqual(mixed['trust_coefficient'], .5)
@@ -102,8 +108,25 @@ class CountingTests(unittest.TestCase):
             self.assertTrue((root / 'output' / '0_center' / 'counting_accuracy.png').is_file())
             for recording in ['first', 'missing']:
                 folder = root / 'output' / '0_center' / recording
-                self.assertTrue({'summary.csv', 'answers.csv', 'counting_errors.png'} <=
+                self.assertTrue({'summary.csv', 'answers.csv', 'counting_errors.png', 'error_distribution_pct.png'} <=
                                 {p.name for p in folder.iterdir()})
+
+    def test_percentage_uses_each_correct_count_and_keeps_sign(self):
+        from counting_accuracy.plots import plot_error_distribution
+        import matplotlib.pyplot as plt
+        table, _ = analyze_answers([dict(participant_answer=90, correct_answer=100),
+                                    dict(participant_answer=40, correct_answer=50),
+                                    dict(participant_answer=110, correct_answer=100),
+                                    dict(participant_answer=0, correct_answer=0),
+                                    dict(correct_answer=100)])
+        np.testing.assert_allclose(table.relative_error_pct, [-10, -20, 10, np.nan, np.nan])
+        for records in [[dict(participant_answer=10, correct_answer=10)] * 4,
+                        [dict(participant_answer=11, correct_answer=10)]]:
+            points, _ = analyze_answers(records)
+            fig = plot_error_distribution(points, 'test', 0)
+            fig.canvas.draw()
+            self.assertEqual(len(fig.axes[1].collections[0].get_offsets()), len(records))
+            plt.close(fig)
 
 
 if __name__ == '__main__':

@@ -15,7 +15,7 @@ import pandas as pd
 import config
 from counting_accuracy import settings as cfg
 from counting_accuracy.analysis import analyze_answers, load_answers
-from counting_accuracy.plots import plot_subject, plot_summary
+from counting_accuracy.plots import plot_subject, plot_summary, plot_error_distribution
 
 
 def run(subjects, data_dir, output_dir):
@@ -43,6 +43,9 @@ def run(subjects, data_dir, output_dir):
         pd.DataFrame([summary]).to_csv(folder / "summary.csv", index=False)
         fig = plot_subject(table, recording, center)
         fig.savefig(folder / "counting_errors.png", dpi=cfg.DPI)
+        plt.close(fig)
+        fig = plot_error_distribution(table, recording, center)
+        fig.savefig(folder / "error_distribution_pct.png", dpi=cfg.DPI)
         plt.close(fig)
         print(f"Центр {center} / {recording}: {summary['n_correct']}/{summary['n_scored']}, "
               f"K близости={summary['trust_coefficient']:.3f}, "
