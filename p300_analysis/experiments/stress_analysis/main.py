@@ -49,6 +49,7 @@ def save_results(table, folder, source=None):
     metadata = dict(field=cfg.FIELD, transition_mode=transition_mode(),
                     amplitude_normalization=str(AMP_NORM) if source is None else "as_in_input_table",
                     source=str(source) if source is not None else "EEG",
+                    stress_variant="signed_response_free_scale_v1",
                     recordings=table[["center", "recording"]].drop_duplicates().to_dict("records"),
                     stress_definition="100*sqrt(sum((dE-F*response)^2)/sum((F*response)^2)); F=sum(dE^2)/sum(dE*response)")
     (folder / "settings.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -61,7 +62,8 @@ def save_results(table, folder, source=None):
         plt.close(fig)
         row = subset[subset.scope == "all"].iloc[0]
         print(f"{label}: N={row.n_points}, r={row.pearson_r:+.3f}, ρ={row.spearman_rho:+.3f}, "
-              f"STRESS={row.stress:.2f} ({row.stress_status})", flush=True)
+              f"STRESS={row.stress:.2f} ({row.stress_status}), F={row.stress_scale:+.3g}, "
+              f"отрицательных средних ответов: {row.n_negative_response}", flush=True)
     return means, metrics
 
 

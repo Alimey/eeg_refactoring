@@ -49,7 +49,7 @@ class StressTests(unittest.TestCase):
 
     def test_undefined_and_boundary_cases(self):
         for x, y, status in [([1, 2], [2, 4], 'too_few_pairs'),
-                             ([1, 2, 3], [-1, 2, 3], 'negative_distance'),
+                             ([-1, 2, 3], [1, 2, 3], 'negative_delta_e'),
                              ([0, 0, 0], [1, 2, 3], 'zero_vector')]:
             result = stress_statistics(x, y)
             self.assertTrue(np.isnan(result['stress']))
@@ -61,6 +61,34 @@ class StressTests(unittest.TestCase):
         result = stress_statistics([1, 0, 0], [0, 1, 0])
         self.assertEqual(result['stress'], 100)
         self.assertTrue(np.isnan(result['stress_scale']))
+
+    def test_signed_amplitudes_keep_all_pairs_and_original_formula(self):
+        x, y = np.array([1., 2., 3., 4.]), np.array([-1., 2., 3., 5.])
+        result = paired_statistics(x, y)
+        factor = np.sum(x ** 2) / np.sum(x * y)
+        expected = 100 * np.linalg.norm(x - factor * y) / np.linalg.norm(factor * y)
+        self.assertAlmostEqual(result['stress'], expected)
+        self.assertAlmostEqual(result['stress_scale'], factor)
+        self.assertEqual(result['n_points'], 4)
+        self.assertEqual(result['n_negative_response'], 1)
+        self.assertEqual(result['stress_status'], 'ok')
+        self.assertNotAlmostEqual(result['stress'], stress_statistics(x, np.abs(y))['stress'])
+        self.assertAlmostEqual(result['stress'], stress_statistics(x * 1e100, y * 1e-100)['stress'])
+
+    def test_negative_scale_is_explicit(self):
+        result = paired_statistics([1, 2, 3], [-2, -4, -6])
+        self.assertAlmostEqual(result['stress'], 0)
+        self.assertAlmostEqual(result['stress_scale'], -.5)
+        self.assertEqual(result['stress_status'], 'negative_scale')
+        self.assertEqual(result['n_negative_response'], 3)
+        self.assertAlmostEqual(result['pearson_r'], -1)
+
+    def test_signed_responses_with_zero_and_near_zero_dot_product(self):
+        for y in ([1, -1, 0], [1, -1, 1e-12]):
+            result = stress_statistics([1, 1, 1], y)
+            self.assertAlmostEqual(result['stress'], 100)
+            self.assertEqual(result['n_points'], 3)
+        self.assertEqual(stress_statistics([1, 1, 1], [1, -1, 0])['stress_status'], 'orthogonal_vectors')
 
     def test_invalid_shapes(self):
         for x, y in [(1, 1), ([1, 2], [1]), ([[1, 2]], [[1, 2]])]:
@@ -111,6 +139,22 @@ class ExperimentTests(unittest.TestCase):
             duplicated = pd.concat([self.table, self.table.iloc[[0]]])
             with self.assertRaisesRegex(ValueError, 'повтор'):
                 experiment.save_results(duplicated, tmp)
+
+    def test_negative_condition_does_not_block_group_output(self):
+        mask = (self.table.center == 0) & (self.table.direction == '+a') & (self.table.nominal_dE == 3)
+        self.table.loc[mask, 'amplitude'] = 1.
+        self.table.loc[mask, 'distance'] = -1.
+        with tempfile.TemporaryDirectory() as tmp, patch.object(experiment.cfg, 'DPI', 60), \
+                contextlib.redirect_stdout(io.StringIO()):
+            means, metrics = experiment.save_results(self.table, tmp)
+            saved = pd.read_csv(Path(tmp) / 'metrics.csv')
+        self.assertEqual(len(means), 40)
+        for frame in (metrics, saved):
+            group = frame[frame.scope == 'all']
+            self.assertTrue(np.isfinite(group.stress).all())
+            self.assertTrue((group.n_points == 40).all())
+            self.assertTrue((group.n_negative_response == 1).all())
+            self.assertTrue(np.isfinite(frame[frame.scope == 'center 0 +a'].stress).all())
 
 
 if __name__ == '__main__':

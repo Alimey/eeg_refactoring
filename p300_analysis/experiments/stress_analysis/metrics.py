@@ -6,18 +6,19 @@ from scipy import stats
 
 
 def stress_statistics(x, y):
-    """100 sqrt(Σ(x−F y)² / Σ(F y)²), F = Σx² / Σxy; неотрицательные расстояния."""
+    """STRESS для ΔE >= 0 и ответа со знаком; масштаб F может быть отрицательным."""
     x, y = np.asarray(x, float), np.asarray(y, float)
     if x.ndim != 1 or y.shape != x.shape:
         raise ValueError("STRESS: нужны два одномерных массива одинаковой длины")
     valid = np.isfinite(x) & np.isfinite(y)
     x, y = x[valid], y[valid]
-    result = dict(stress=np.nan, stress_scale=np.nan, stress_status="ok", n_points=len(x))
+    result = dict(stress=np.nan, stress_scale=np.nan, stress_status="ok", n_points=len(x),
+                  n_negative_response=int((y < 0).sum()))
     if len(x) < 3:
         return dict(result, stress_status="too_few_pairs")
-    if (x < 0).any() or (y < 0).any():
-        return dict(result, stress_status="negative_distance")
-    x_scale, y_scale = np.max(x), np.max(y)
+    if (x < 0).any():
+        return dict(result, stress_status="negative_delta_e")
+    x_scale, y_scale = np.max(x), np.max(np.abs(y))
     if x_scale == 0 or y_scale == 0:
         return dict(result, stress_status="zero_vector")
     a, b = x / x_scale, y / y_scale
@@ -25,10 +26,12 @@ def stress_statistics(x, y):
     if dot == 0:
         return dict(result, stress=100., stress_status="orthogonal_vectors")
     factor = float((a @ a) / dot)
-    scaled_b = factor * b
-    value = 100 * np.linalg.norm(a - scaled_b) / np.linalg.norm(scaled_b)
+    # Эквивалент исходной формулы, без умножения на большой F при Σxy ≈ 0.
+    residual = b - (dot / float(a @ a)) * a
+    value = 100 * np.linalg.norm(residual) / np.linalg.norm(b)
     return dict(result, stress=float(np.clip(value, 0, 100)),
-                stress_scale=float(factor * (x_scale / y_scale)))
+                stress_scale=float(factor * (x_scale / y_scale)),
+                stress_status="negative_scale" if dot < 0 else "ok")
 
 
 def paired_statistics(x, y):

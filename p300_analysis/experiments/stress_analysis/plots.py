@@ -33,6 +33,8 @@ def plot_metrics(means, metrics, column, xlabel, ylabel, title):
         rows.append([label, str(row.n_points)] +
                     [f"{value:.1f}" if i == 2 else f"{value:+.2f}" for i, value in enumerate(values)])
         rows[-1] = ["—" if text == "nan" or text == "+nan" else text for text in rows[-1]]
+        if row.stress_status == "negative_scale":
+            rows[-1][-1] += "*"
     table = table_ax.table(cellText=rows, colLabels=["Условия", "N", "Пирсон r", "Спирмен ρ", "STRESS"],
                            colWidths=[.35, .08, .18, .21, .18], cellLoc="center", bbox=[0, .22, 1, .65])
     for (row, _), cell in table.get_celld().items():
@@ -40,8 +42,8 @@ def plot_metrics(means, metrics, column, xlabel, ylabel, title):
         cell.set_linewidth(.5)
         if row == 0:
             cell.set_facecolor("0.96")
-    table_ax.text(0, .15, "STRESS: 0–100; меньше — лучше.\n"
-                         "Согласование только масштаба, без сдвига.\n"
+    table_ax.text(0, .15, "STRESS: 0–100; масштаб без сдвига.\n"
+                         "* Масштаб F < 0: обратный знак ответа.\n"
                          "Точки: среднее по людям ± SEM.\n"
                          "N — число условий; причины пропусков — в CSV.",
                   transform=table_ax.transAxes, va="top", fontsize=9, linespacing=1.5)
