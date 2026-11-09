@@ -22,13 +22,29 @@ class CountingTests(unittest.TestCase):
         records = [dict(participant_answer=a, correct_answer=c)
                    for a, c in [(100, 100), (99, 100), (120, 100), (90, 100)]]
         table, summary = analyze_answers(records)
-        self.assertEqual(summary['trust_coefficient'], .25)
+        self.assertEqual(summary['exact_accuracy'], .25)
+        self.assertAlmostEqual(summary['trust_coefficient'], .9225)
+        np.testing.assert_allclose(table.count_score, [1, .99, .8, .9])
         self.assertEqual(summary['n_correct'], 1)
         self.assertEqual(summary['n_incorrect'], 3)
         self.assertEqual(summary['mean_absolute_error'], 7.75)
         self.assertEqual(summary['mean_signed_error'], 2.25)
         self.assertEqual(summary['mean_absolute_relative_error_pct'], 7.75)
         self.assertEqual(table.error.tolist(), [0, -1, 20, -10])
+
+    def test_symmetric_relative_penalty_and_clipping_before_averaging(self):
+        table, summary = analyze_answers([
+            dict(participant_answer=a, correct_answer=c)
+            for a, c in [(99, 100), (101, 100), (90, 100), (110, 100), (45, 50),
+                         (0, 100), (200, 100), (400, 100)]
+        ])
+        np.testing.assert_allclose(table.count_score, [.99, .99, .9, .9, .9, 0, 0, 0])
+        self.assertAlmostEqual(summary['trust_coefficient'], 4.68 / 8)
+        self.assertEqual(summary['exact_accuracy'], 0)
+        self.assertEqual(table.iloc[-1].absolute_relative_error_pct, 300)
+        _, mixed = analyze_answers([dict(participant_answer=100, correct_answer=100),
+                                    dict(participant_answer=400, correct_answer=100)])
+        self.assertEqual(mixed['trust_coefficient'], .5)
 
     def test_missing_answers_do_not_inflate_fraction(self):
         _, summary = analyze_answers([
@@ -76,7 +92,9 @@ class CountingTests(unittest.TestCase):
                     patch.object(app.cfg, 'DPI', 40), contextlib.redirect_stdout(io.StringIO()):
                 summary, errors = app.run([(0, 0), (0, 1)], root / 'data', root / 'output')
             self.assertEqual(len(errors), 1)
-            self.assertEqual(summary.iloc[0].trust_coefficient, .5)
+            self.assertAlmostEqual(summary.iloc[0].trust_coefficient, 23 / 24)
+            self.assertEqual(summary.iloc[0].exact_accuracy, .5)
+            self.assertEqual(summary.iloc[0].trust_definition, 'mean_clipped_relative_accuracy_v1')
             self.assertTrue(np.isnan(summary.iloc[1].trust_coefficient))
             self.assertEqual(summary.iloc[1].status, 'input_error')
             saved = pd.read_csv(root / 'output' / 'summary.csv')

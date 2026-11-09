@@ -45,7 +45,8 @@ def run(subjects, data_dir, output_dir):
         fig.savefig(folder / "counting_errors.png", dpi=cfg.DPI)
         plt.close(fig)
         print(f"Центр {center} / {recording}: {summary['n_correct']}/{summary['n_scored']}, "
-              f"K={summary['trust_coefficient']:.3f}; {summary['status']}", flush=True)
+              f"K близости={summary['trust_coefficient']:.3f}, "
+              f"точные={100 * summary['exact_accuracy']:.1f}%; {summary['status']}", flush=True)
     summary = pd.DataFrame(summaries)
     summary.to_csv(Path(output_dir) / "summary.csv", index=False)
     for center, part in summary.groupby("center", sort=False):

@@ -30,7 +30,7 @@ EPOCH_TRANSITION = "to_test"    # None — как в config.EPOCH_TRANSITION
 | [de_recalculation/](de_recalculation/README.md) | Пересчёт CIE XYZ → CAM16-UCS → Huang 2015; таблица dE, которую читает основной анализ |
 | [subject_analysis/](subject_analysis/README.md) | Предварительные графики и таблицы отдельного испытуемого |
 | [blink_detection/](blink_detection/README.md) | Автоматический поиск морганий, подсчёт затронутых эпох и лёгкий просмотр лент ЭЭГ |
-| [counting_accuracy/](counting_accuracy/README.md) | Доля точных подсчётов и величина ошибок по answers.json для каждого испытуемого |
+| [counting_accuracy/](counting_accuracy/README.md) | Коэффициент близости подсчётов к правильным, доля точных ответов и величина ошибок по answers.json |
 | [color_distance/](color_distance/README.md) | 40 средних по людям амплитуд N145 (центр × направление × контраст) против dE CAM16-UCS и их корреляция |
 | [stress_analysis/](stress_analysis/README.md) | STRESS, Пирсон и Спирмен для ΔE и средних амплитуд по условиям; возможен расчёт из таблицы color_distance без EEG |
 | [contrast_measures/](contrast_measures/README.md) | Амплитуды P100 и N145 от контраста яркости и колбочкового контраста |

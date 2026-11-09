@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 COLUMNS = ["answer_number", "time_s", "participant_answer", "correct_answer", "status",
-           "is_correct", "error", "absolute_error", "absolute_relative_error_pct"]
+           "is_correct", "count_score", "error", "absolute_error", "absolute_relative_error_pct"]
 
 
 def valid_count(value):
@@ -25,17 +25,20 @@ def analyze_answers(records):
             raise ValueError(f"Ответ {i}: ожидался объект JSON")
         answer, correct = record.get("participant_answer"), record.get("correct_answer")
         row = dict(answer_number=i, time_s=record.get("time"), participant_answer=answer,
-                   correct_answer=correct, status="ok", is_correct=np.nan, error=np.nan,
+                   correct_answer=correct, status="ok", is_correct=np.nan, count_score=np.nan, error=np.nan,
                    absolute_error=np.nan, absolute_relative_error_pct=np.nan)
         if not valid_count(correct):
             row["status"] = "invalid_correct_answer"
         elif not valid_count(answer):
-            row.update(status="invalid_participant_answer", is_correct=0)
+            row.update(status="invalid_participant_answer", is_correct=0, count_score=0.)
         else:
             error = answer - correct
             row.update(is_correct=int(answer == correct), error=error, absolute_error=abs(error))
             if correct > 0:
                 row["absolute_relative_error_pct"] = 100 * abs(error) / correct
+                row["count_score"] = max(0., 1 - abs(error) / correct)
+            else:
+                row["count_score"] = float(answer == 0)
         rows.append(row)
     table = pd.DataFrame(rows, columns=COLUMNS)
     eligible = table.is_correct.notna()
@@ -48,7 +51,9 @@ def analyze_answers(records):
         n_correct=n_correct, n_incorrect=int((valid & (table.is_correct == 0)).sum()),
         n_invalid_participant=int((table.status == "invalid_participant_answer").sum()),
         n_invalid_correct=int((table.status == "invalid_correct_answer").sum()),
-        trust_coefficient=n_correct / n_scored if n_scored else np.nan,
+        trust_coefficient=table.count_score.mean(),
+        trust_definition="mean_clipped_relative_accuracy_v1",
+        exact_accuracy=n_correct / n_scored if n_scored else np.nan,
         mean_absolute_error=table.absolute_error.mean(), mean_signed_error=table.error.mean(),
         mean_absolute_relative_error_pct=table.absolute_relative_error_pct.mean(),
         n_relative_errors=int(table.absolute_relative_error_pct.notna().sum()),
