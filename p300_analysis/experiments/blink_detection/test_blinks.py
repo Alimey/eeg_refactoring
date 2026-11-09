@@ -1,0 +1,115 @@
+from pathlib import Path
+import sys
+import contextlib
+import io
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import mne
+import numpy as np
+import pandas as pd
+
+from blink_detection.channels import find_channels, frontal_channels
+from blink_detection.detection import detect_blinks, flag_epochs, frontal_signal
+from blink_detection.plots import plot_overview
+from blink_detection.viewer import flagged_onsets, next_start, render
+
+SFREQ = 250.
+BLINKS_S = np.array([5.3, 12.1, 20.7, 33.4, 47.9, 61.2, 75.55, 88.8, 101.0, 112.6])
+
+
+def synthetic_raw(names=("Fp1-A1A2", "Fp2-A1A2", "Oz-A1A2", "O1-A1A2"), polarity=1.0):
+    rng = np.random.default_rng(3)
+    times = np.arange(int(120 * SFREQ)) / SFREQ
+    blink = sum(np.exp(-.5 * ((times - t) / .08) ** 2) for t in BLINKS_S) * 150 * polarity
+    data = rng.normal(0, 8, (len(names), len(times))) + 10 * np.sin(2 * np.pi * 10 * times)
+    data[:2] += blink
+    data[2:] += blink * .05
+    info = mne.create_info(list(names), SFREQ, "eeg")
+    return mne.io.RawArray(data * 1e-6, info, verbose=False)
+
+
+class BlinkTests(unittest.TestCase):
+    def test_channels(self):
+        self.assertEqual(find_channels(["Fp1-A1A2", "oz"], ("Oz", "Fp1")), ["oz", "Fp1-A1A2"])
+        self.assertEqual(set(frontal_channels(["F3", "F4", "O1", "Pz"], ("Fp1",))), {"F3", "F4"})
+        with self.assertRaisesRegex(ValueError, "FRONTAL_CHANNELS"):
+            frontal_channels(["X1", "X2"], ("Fp1",))
+
+    def test_detects_blinks_of_both_polarities(self):
+        for polarity in (1.0, -1.0):
+            raw = synthetic_raw(polarity=polarity)
+            signal, names = frontal_signal(raw)
+            self.assertEqual(names, ["Fp1-A1A2", "Fp2-A1A2"])
+            detection = detect_blinks(signal, SFREQ)
+            self.assertEqual(detection["polarity"], polarity)
+            found = detection["samples"] / SFREQ
+            self.assertEqual(len(found), len(BLINKS_S))
+            np.testing.assert_allclose(found, BLINKS_S, atol=0.02)
+            self.assertTrue((detection["amplitudes_uv"] > 100).all())
+
+    def test_epoch_flags(self):
+        raw = synthetic_raw()
+        signal, _ = frontal_signal(raw)
+        detection = detect_blinks(signal, SFREQ)
+        onsets = np.arange(1.0, 118.0, 1.0) * 1000
+        flags = flag_epochs(onsets, detection["samples"] / SFREQ * 1000, detection["filtered"], SFREQ)
+        expected_analysis = np.array([any(o / 1000 - .4 <= b <= o / 1000 + .5 for b in BLINKS_S) for o in onsets])
+        np.testing.assert_array_equal(flags.blink_analysis_window.to_numpy(), expected_analysis)
+        self.assertTrue((flags.blink_epoch >= flags.blink_analysis_window).all())
+        # Пик моргания внутри самой эпохи −200…800 мс даёт большой размах.
+        inside = np.array([any(o / 1000 - .2 <= b <= o / 1000 + .8 for b in BLINKS_S) for o in onsets])
+        self.assertTrue(flags.loc[inside, "ptp_over_threshold"].all())
+        self.assertFalse(flags.loc[~flags.blink_epoch, "ptp_over_threshold"].any())
+
+    def test_viewer_and_overview(self):
+        raw = synthetic_raw()
+        signal, _ = frontal_signal(raw)
+        detection = detect_blinks(signal, SFREQ)
+        detection["band"] = "1–10"
+        onsets = np.arange(1.0, 118.0, 1.0) * 1000
+        flags = flag_epochs(onsets, detection["samples"] / SFREQ * 1000, detection["filtered"], SFREQ)
+        epochs = pd.concat([pd.DataFrame(dict(eeg_time_ms=onsets, direction="+a", dE=3,
+                                              transition="to_test")), flags], axis=1)
+        blinks = pd.DataFrame(dict(time_s=detection["samples"] / SFREQ))
+        fig, ax = plt.subplots()
+        render(ax, raw, ["Fp1-A1A2", "Oz-A1A2"], 0.0, 10.0, epochs, blinks, "synthetic")
+        self.assertEqual(len(ax.lines) - 10, 2)  # 10 вертикальных линий эпох + 2 канала
+        plt.close(fig)
+        flagged = flagged_onsets(epochs, 0.0)
+        self.assertTrue(len(flagged))
+        start = next_start(0.0, "blink", +1, flagged, 10.0, 120.0)
+        self.assertAlmostEqual(start + 5.0, flagged[flagged > 5.0][0])
+        self.assertEqual(next_start(0.0, "window", -1, flagged, 10.0, 120.0), 0.0)
+        self.assertEqual(next_start(0.0, "window", +1, flagged, 10.0, 120.0), 10.0)
+        plt.close(plot_overview("synthetic", detection, SFREQ, epochs))
+
+
+    def test_analyze_recording_outputs(self):
+        import blink_detection.main as app
+        onsets = np.arange(1.0, 118.0, 1.0) * 1000
+        metadata = pd.DataFrame(dict(eeg_time_ms=onsets, direction=np.tile(["+a", "-a", "+b", "-b"], 30)[:len(onsets)],
+                                     dE=3, transition="to_test"))
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(app, "epoch_metadata", return_value=metadata), \
+                patch.object(app.mne.io, "read_raw_bdf", return_value=synthetic_raw()), \
+                contextlib.redirect_stdout(io.StringIO()):
+            summary = app.analyze_recording(0, "synthetic", tmp)
+            folder = next(Path(tmp).rglob("synthetic"))
+            files = {p.name for p in folder.iterdir()}
+        self.assertEqual(summary["blinks"], len(BLINKS_S))
+        self.assertEqual(summary["epochs"], len(onsets))
+        self.assertGreater(summary["epochs_blink_analysis_window"], 0)
+        self.assertTrue({"epochs.csv", "blinks.csv", "blink_overview.png",
+                         "blink_epochs_by_condition.csv"} <= files)
+
+
+if __name__ == "__main__":
+    unittest.main()
