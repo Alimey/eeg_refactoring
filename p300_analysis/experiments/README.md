@@ -14,6 +14,9 @@ SUBJECTS = [(0, 0), (0, 3)]     # None — как в config.SUBJECTS
 EPOCH_TRANSITION = "to_test"    # None — как в config.EPOCH_TRANSITION
 ```
 
+Личные значения, которые не должны попадать в Git, кладите в
+`settings_local.py` рядом с `settings.py` (пример — `settings_local.example.py`).
+
 Остальные общие параметры — компоненты xDAWN, окна пиков, нормировка —
 берутся из `config.py` основного анализа. В `sync_quality_analysis` режима
 переходов нет: он проверяет все исходные метки. Ключ `--center` у исследований,

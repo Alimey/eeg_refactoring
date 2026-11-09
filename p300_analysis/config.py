@@ -104,3 +104,11 @@ SHOW_FIT_LINE = True
 POSTER_MODE = True
 POSTER_FONT_SCALE = 2.2
 POSTER_LINE_SCALE = 1.6
+
+
+# Личные настройки, которых нет в Git: config_local.py рядом с этим файлом
+# переопределяет любые значения выше (пример — config_local.example.py).
+_LOCAL = __import__("pathlib").Path(__file__).with_name("config_local.py")
+if _LOCAL.is_file():
+    exec(compile(_LOCAL.read_text(encoding="utf-8"), str(_LOCAL), "exec"))
+    print(f"Локальные настройки: {_LOCAL}", flush=True)

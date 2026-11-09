@@ -47,3 +47,11 @@ VIEW_BAND_HZ = (0.5, 30.0)
 VIEW_CHANNELS = ("Fp1", "Fp2", "Fpz", "F3", "Fz", "F4", "Cz", "Pz", "O1", "Oz", "O2")
 # Расстояние между каналами на ленте, мкВ.
 VIEW_SPACING_UV = 120.0
+
+
+# Личные настройки, которых нет в Git: settings_local.py рядом с этим файлом
+# переопределяет любые значения выше (пример — settings_local.example.py).
+_LOCAL = __import__("pathlib").Path(__file__).with_name("settings_local.py")
+if _LOCAL.is_file():
+    exec(compile(_LOCAL.read_text(encoding="utf-8"), str(_LOCAL), "exec"))
+    print(f"Локальные настройки: {_LOCAL}", flush=True)
