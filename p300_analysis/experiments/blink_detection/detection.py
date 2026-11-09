@@ -52,15 +52,17 @@ def flag_epochs(onsets_ms, blink_ms, filtered, sfreq, first_samp=0,
     onsets_ms и blink_ms — в одной шкале (мс от начала отсчётов BDF).
     Моргание задевает окно, если [пик ± half_duration] пересекает его.
     Размах считается по отфильтрованному лобному сигналу во всей эпохе.
+    В blink_ids_* — номера морганий (с 1, в порядке blink_ms), задевших окно.
     """
-    blink_ms = np.sort(np.asarray(blink_ms, float))
+    blink_ms = np.asarray(blink_ms, float)
     rows = []
     for onset in np.asarray(onsets_ms, float):
         row = {}
         for name, window in (("epoch", epoch_window), ("analysis", analysis_window)):
             low, high = onset + window[0] - half_duration, onset + window[1] + half_duration
-            hits = blink_ms[(blink_ms >= low) & (blink_ms <= high)]
+            hits = np.flatnonzero((blink_ms >= low) & (blink_ms <= high)) + 1
             row[f"blinks_in_{name}"] = len(hits)
+            row[f"blink_ids_{name}"] = ";".join(map(str, hits))
         start = int(round((onset + epoch_window[0]) * sfreq / 1000)) - first_samp
         stop = int(round((onset + epoch_window[1]) * sfreq / 1000)) - first_samp
         segment = filtered[max(start, 0):max(stop, 0)]
@@ -70,4 +72,25 @@ def flag_epochs(onsets_ms, blink_ms, filtered, sfreq, first_samp=0,
     table["blink_epoch"] = table.blinks_in_epoch > 0
     table["blink_analysis_window"] = table.blinks_in_analysis > 0
     table["ptp_over_threshold"] = table.frontal_ptp_uv > ptp_threshold
+    return table
+
+
+def blinks_table(blink_ms, detection, epochs_table, first_s):
+    """
+    Каждое моргание: номер, время от начала ленты, амплитуда, ширина и
+    номера эпох (epoch_number, с 1), чьё окно −200…300 мс или вся эпоха им задеты.
+    """
+    rows = []
+    for number, (time_ms, amplitude, width) in enumerate(
+            zip(blink_ms, detection["amplitudes_uv"], detection["widths_ms"]), start=1):
+        rows.append(dict(blink=number, time_s=round(time_ms / 1000 - first_s, 3),
+                         amplitude_uv=round(float(amplitude), 1), width_ms=round(float(width), 1)))
+    table = pd.DataFrame(rows, columns=["blink", "time_s", "amplitude_uv", "width_ms"])
+    for name in ("analysis", "epoch"):
+        hits = {}
+        for epoch_number, ids in zip(epochs_table.epoch_number, epochs_table[f"blink_ids_{name}"]):
+            for blink in filter(None, str(ids).split(";")):
+                hits.setdefault(int(blink), []).append(str(epoch_number))
+        table[f"epochs_{name}_window" if name == "analysis" else "epochs_any_part"] = [
+            ";".join(hits.get(number, [])) for number in table.blink]
     return table

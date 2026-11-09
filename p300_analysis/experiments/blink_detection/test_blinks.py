@@ -106,11 +106,33 @@ class BlinkTests(unittest.TestCase):
             summary = app.analyze_recording(0, "synthetic", tmp)
             folder = next(Path(tmp).rglob("synthetic"))
             files = {p.name for p in folder.iterdir()}
+            blinks = pd.read_csv(folder / "blinks.csv", dtype={"epochs_analysis_window": str, "epochs_any_part": str})
+            flagged = pd.read_csv(folder / "blink_epochs.csv")
+            epochs = pd.read_csv(folder / "epochs.csv")
+            snippets = sorted((folder / "blink_snippets").glob("blink_*.png"))
         self.assertEqual(summary["blinks"], len(BLINKS_S))
         self.assertEqual(summary["epochs"], len(onsets))
         self.assertGreater(summary["epochs_blink_analysis_window"], 0)
         self.assertTrue({"epochs.csv", "blinks.csv", "blink_overview.png",
                          "blink_epochs_by_condition.csv"} <= files)
+        np.testing.assert_allclose(blinks.time_s, BLINKS_S, atol=0.02)
+        self.assertTrue((blinks.amplitude_uv > 100).all())
+        self.assertEqual(len(snippets), len(BLINKS_S))
+        self.assertEqual(list(epochs.epoch_number), list(range(1, len(onsets) + 1)))
+        # Номера эпох у морганий совпадают с флагами эпох.
+        from_blinks = {int(n) for ids in blinks.epochs_analysis_window.dropna() for n in str(ids).split(";")}
+        self.assertEqual(from_blinks, set(epochs.epoch_number[epochs.blink_analysis_window]))
+        self.assertEqual(set(flagged.epoch_number), set(epochs.epoch_number[epochs.blink_epoch]))
+
+    def test_tape_annotations(self):
+        from blink_detection.tape import tape_annotations
+        blinks = pd.DataFrame(dict(time_s=[5.3, 12.1]))
+        epochs = pd.DataFrame(dict(eeg_time_ms=[5000., 9000.], transition=["to_test", "to_reference"],
+                                   blink_analysis_window=[True, False]))
+        notes = tape_annotations(blinks, epochs, 0.0)
+        pairs = sorted(zip(np.round(notes.onset, 3), notes.description))
+        self.assertEqual(pairs, [(5.0, "Reference→Test (blink)"), (5.1, "blink"),
+                                 (9.0, "Test→Reference"), (11.9, "blink")])
 
 
 if __name__ == "__main__":

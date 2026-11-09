@@ -61,9 +61,10 @@ def render(ax, raw, picks, start_s, length_s, epochs, blinks, label, band=cfg.VI
     end_s = start_s + length_s
     first_s = raw.first_samp / raw.info["sfreq"]
     if len(blinks):
-        for t in blinks.time_s[(blinks.time_s > start_s + first_s - 1) & (blinks.time_s < end_s + first_s + 1)]:
-            half = cfg.BLINK_HALF_DURATION_MS / 1000
-            ax.axvspan(t - first_s - half, t - first_s + half, color="#F5B041", alpha=0.25, linewidth=0)
+        # time_s в blinks.csv — секунды от начала ленты.
+        half = cfg.BLINK_HALF_DURATION_MS / 1000
+        for t in blinks.time_s[(blinks.time_s > start_s - 1) & (blinks.time_s < end_s + 1)]:
+            ax.axvspan(t - half, t + half, color="#F5B041", alpha=0.25, linewidth=0)
     shown = 0
     if len(epochs):
         onsets = epochs.eeg_time_ms / 1000 - first_s
