@@ -1,7 +1,7 @@
 """
 Моргания по очереди для каждого испытуемого из SUBJECTS (settings.py / settings_local.py):
-поиск и подсчёт, таблицы морганий и задетых эпох, картинки кусочков ленты вокруг
-морганий, затем вся лента записи в окне (закройте его, чтобы перейти дальше).
+поиск и подсчёт, таблицы морганий и задетых эпох, ограниченный набор кадров
+ленты вокруг морганий. Обработка без окон.
 """
 
 import argparse
@@ -11,6 +11,8 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import mne
 import pandas as pd
@@ -21,7 +23,7 @@ from data_loading import person_process
 from blink_detection import settings as cfg
 from blink_detection.detection import blinks_table, detect_blinks, flag_epochs, frontal_signal
 from blink_detection.plots import plot_overview
-from blink_detection.tape import ensure_interactive_backend, open_tape, save_snippets
+from blink_detection.tape import save_snippets
 
 
 def epoch_metadata(center, recording):
@@ -54,7 +56,7 @@ def summarize(center, recording, table, detection, names, duration_s):
     )
 
 
-def analyze_recording(center, recording, output_root, snippets=cfg.SAVE_BLINK_SNIPPETS, tape=False):
+def analyze_recording(center, recording, output_root, snippets=cfg.SAVE_BLINK_SNIPPETS):
     print(f"\n=== Моргания: center {center} / {recording} ===", flush=True)
     metadata = epoch_metadata(center, recording)
     raw = mne.io.read_raw_bdf(BASE_DATA_DIR / f"center_{center}" / recording / FILE_NAMES["EEG"],
@@ -99,12 +101,12 @@ def analyze_recording(center, recording, output_root, snippets=cfg.SAVE_BLINK_SN
               f"размах > {cfg.PTP_THRESHOLD_UV:g} мкВ: {summary['epochs_ptp_over_threshold']}", flush=True)
         print(f"  Таблицы: {folder / 'blinks.csv'} (время, амплитуда, номера эпох), "
               f"{folder / 'blink_epochs.csv'}", flush=True)
+        summary["snippets_saved"] = 0
         if snippets:
             count = save_snippets(raw, blinks, table, folder / "blink_snippets", recording,
                                   detection["polarity"])
             print(f"  Картинки морганий: {count} в {folder / 'blink_snippets'}", flush=True)
-        if tape:
-            open_tape(raw, blinks, table, f"center {center} / {recording}: морганий {len(blinks)}")
+            summary["snippets_saved"] = count
     finally:
         raw.close()
     return summary
@@ -113,24 +115,16 @@ def analyze_recording(center, recording, output_root, snippets=cfg.SAVE_BLINK_SN
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=Path(cfg.RESULTS_DIR))
-    parser.add_argument("--no-tape", action="store_true", help="Не открывать ленты (только расчёт и картинки)")
+    parser.add_argument("--no-tape", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--no-snippets", action="store_true", help="Не сохранять картинки морганий")
     args = parser.parse_args()
     subjects = configure_experiment(cfg.SUBJECTS, cfg.EPOCH_TRANSITION)
-    tape = cfg.OPEN_TAPE and not args.no_tape
-    if tape and not ensure_interactive_backend():
-        print("Не удалось открыть окно matplotlib: ленты не будут показаны. Запустите скрипт из "
-              "обычного терминала (не во вкладке графиков PyCharm/Spyder/Jupyter).", flush=True)
-        tape = False
-    if not tape:
-        plt.switch_backend("Agg")
     summaries, errors = [], []
     for center, index in subjects:
         recording = DATA_FOLDERS_DICT[center][index]
         try:
             summaries.append(analyze_recording(center, recording, args.output_dir,
-                                                snippets=cfg.SAVE_BLINK_SNIPPETS and not args.no_snippets,
-                                                tape=tape))
+                                                snippets=cfg.SAVE_BLINK_SNIPPETS and not args.no_snippets))
         except (FileNotFoundError, ValueError, RuntimeError) as error:
             errors.append(f"{recording}: {error}")
             print(f"ОШИБКА: {errors[-1]}", flush=True)

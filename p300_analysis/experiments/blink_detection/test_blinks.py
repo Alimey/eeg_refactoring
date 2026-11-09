@@ -104,6 +104,9 @@ class BlinkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
                 patch.object(app, "epoch_metadata", return_value=metadata), \
                 patch.object(app.mne.io, "read_raw_bdf", return_value=synthetic_raw(polarity=signs)), \
+                patch.object(app.cfg, "SNIPPET_MAX", 3), \
+                patch.object(mne.io.BaseRaw, "plot", side_effect=AssertionError("Не открывать ленту")), \
+                patch.object(plt, "show", side_effect=AssertionError("Не открывать окно")), \
                 contextlib.redirect_stdout(io.StringIO()):
             summary = app.analyze_recording(0, "synthetic", tmp)
             folder = next(Path(tmp).rglob("synthetic"))
@@ -124,12 +127,56 @@ class BlinkTests(unittest.TestCase):
         self.assertTrue((blinks.amplitude_uv > 100).all())
         np.testing.assert_array_equal(blinks.polarity, signs)
         np.testing.assert_allclose(blinks.signed_amplitude_uv, blinks.amplitude_uv * signs)
-        self.assertEqual(len(snippets), len(BLINKS_S))
+        self.assertEqual(len(snippets), 3)
+        self.assertEqual(summary["snippets_saved"], 3)
+        self.assertTrue(snippets[0].name.startswith("blink_0001_"))
+        self.assertTrue(snippets[-1].name.startswith("blink_0010_"))
         self.assertEqual(list(epochs.epoch_number), list(range(1, len(onsets) + 1)))
         # Номера эпох у морганий совпадают с флагами эпох.
         from_blinks = {int(n) for ids in blinks.epochs_analysis_window.dropna() for n in str(ids).split(";")}
         self.assertEqual(from_blinks, set(epochs.epoch_number[epochs.blink_analysis_window]))
         self.assertEqual(set(flagged.epoch_number), set(epochs.epoch_number[epochs.blink_epoch]))
+
+    def test_snippet_limit_replaces_old_frames_and_handles_legacy_none(self):
+        from blink_detection import tape
+        blinks = pd.DataFrame(dict(blink=np.arange(1, 42), time_s=np.arange(1., 42.),
+                                   amplitude_uv=150., epochs_analysis_window=""))
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(tape, "render"), \
+                patch.object(tape.Figure, "savefig", autospec=True,
+                             side_effect=lambda fig, path, **kwargs: Path(path).touch()), \
+                contextlib.redirect_stdout(io.StringIO()):
+            folder = Path(tmp)
+            raw = synthetic_raw()
+            (folder / 'notes.txt').write_text('keep', encoding='utf-8')
+            for limit, expected in [(None, 30), (2, 2), (1, 1), (0, 0)]:
+                with patch.object(tape.cfg, "SNIPPET_MAX", limit):
+                    self.assertEqual(tape.save_snippets(raw, blinks, pd.DataFrame(), folder, 'test'), expected)
+                files = sorted(folder.glob('blink_*.png'))
+                self.assertEqual(len(files), expected)
+                if expected > 1:
+                    self.assertTrue(files[0].name.startswith('blink_0001_'))
+                    self.assertTrue(files[-1].name.startswith('blink_0041_'))
+                self.assertTrue((folder / 'notes.txt').exists())
+            with patch.object(tape.cfg, "SNIPPET_MAX", 30):
+                self.assertEqual(tape.save_snippets(raw, blinks.iloc[:0], pd.DataFrame(), folder, 'test'), 0)
+            with patch.object(tape.cfg, "SNIPPET_MAX", -1):
+                with self.assertRaisesRegex(ValueError, 'SNIPPET_MAX'):
+                    tape.save_snippets(raw, blinks, pd.DataFrame(), folder, 'test')
+
+    def test_batch_continues_without_windows_with_legacy_settings(self):
+        import blink_detection.main as app
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(sys, "argv", ['main.py', '--output-dir', tmp]), \
+                patch.object(app.cfg, "OPEN_TAPE", True, create=True), \
+                patch.object(app, "configure_experiment", return_value=[(0, 0), (0, 1)]), \
+                patch.object(app, "analyze_recording", return_value={'center': 0}) as analyze, \
+                patch.object(plt, "show", side_effect=AssertionError("Не открывать окно")), \
+                contextlib.redirect_stdout(io.StringIO()):
+            app.result_directory(tmp, 0).mkdir(parents=True, exist_ok=True)
+            app.main()
+            self.assertEqual(analyze.call_count, 2)
+            self.assertEqual([call.args[1] for call in analyze.call_args_list], app.DATA_FOLDERS_DICT[0][:2])
 
     def test_tape_annotations(self):
         from blink_detection.tape import tape_annotations

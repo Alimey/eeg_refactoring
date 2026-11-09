@@ -67,14 +67,25 @@ def open_tape(raw, blinks, epochs, title):
 
 
 def save_snippets(raw, blinks, epochs, folder, label, polarity=None):
-    """По картинке на моргание: кусочек ленты SNIPPET_S с морганием в центре."""
+    """До SNIPPET_MAX кадров, равномерно по порядку морганий во всей записи."""
+    limit = cfg.SNIPPET_MAX
+    if limit is None:
+        limit = 30
+        print("  SNIPPET_MAX=None: применяется лимит 30 кадров на запись.", flush=True)
+    if isinstance(limit, bool) or not isinstance(limit, (int, np.integer)) or limit < 0:
+        raise ValueError("SNIPPET_MAX должен быть целым числом ≥ 0 (None означает 30)")
+    ordered = blinks.sort_values("time_s")
+    count = min(len(ordered), limit)
+    rows = ordered.iloc[np.linspace(0, len(ordered) - 1, count, dtype=int)]
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.glob("blink_*.png"):
         old.unlink()
+    print(f"  Сохранение кадров: {count} из {len(blinks)} морганий", flush=True)
+    if not count:
+        return 0
     picks = view_channels(raw)
     band = None if cfg.SNIPPET_RAW else cfg.VIEW_BAND_HZ
     duration = raw.n_times / raw.info["sfreq"]
-    rows = blinks if cfg.SNIPPET_MAX is None else blinks.head(cfg.SNIPPET_MAX)
     fig = Figure(figsize=(9, 6), layout="constrained")
     ax = fig.add_subplot()
     band_text = "без фильтра" if band is None else f"{band[0]:g}–{band[1]:g} Гц"
@@ -91,4 +102,7 @@ def save_snippets(raw, blinks, epochs, folder, label, polarity=None):
                      f"эпохи с морганием в окне −200…300 мс: {hit}", fontsize=9, loc="left")
         fig.savefig(folder / f"blink_{row.blink:04d}_{row.time_s:08.2f}s.png", dpi=cfg.SNIPPET_DPI)
         saved += 1
+        if saved % 5 == 0 or saved == count:
+            print(f"  Кадры: {saved}/{count}", flush=True)
+    fig.clear()
     return saved
