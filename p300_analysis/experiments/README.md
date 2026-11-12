@@ -34,6 +34,7 @@ EPOCH_TRANSITION = "to_test"    # None — как в config.EPOCH_TRANSITION
 | [color_distance/](color_distance/README.md) | 40 средних по людям амплитуд N145 (центр × направление × контраст) против dE CAM16-UCS и их корреляция |
 | [stress_analysis/](stress_analysis/README.md) | STRESS, Пирсон и Спирмен для ΔE и средних амплитуд по условиям; возможен расчёт из таблицы color_distance без EEG |
 | [stress_time_analysis/](stress_time_analysis/README.md) | Групповой STRESS от времени предъявлений цветовой пары на человека; длительности из timestamps.json |
+| [interobserver_stress/](interobserver_stress/README.md) | Межнаблюдательский STRESS: амплитуды человека против среднего остальных, от суммарного времени на цветовую пару |
 | [contrast_measures/](contrast_measures/README.md) | Амплитуды P100 и N145 от контраста яркости и колбочкового контраста |
 | [epoch_count_analysis/](epoch_count_analysis/README.md) | SNR и корреляции показателей VEP от числа эпох на человека |
 | [sync_quality_analysis/](sync_quality_analysis/README.md) | Метрики сопоставления EEG-триггеров и JSON-событий |
