@@ -56,9 +56,10 @@ def summarize(center, recording, table, detection, names, duration_s):
     )
 
 
-def analyze_recording(center, recording, output_root, snippets=cfg.SAVE_BLINK_SNIPPETS):
+def analyze_recording(center, recording, output_root, snippets=cfg.SAVE_BLINK_SNIPPETS, epochs=None):
     print(f"\n=== Моргания: center {center} / {recording} ===", flush=True)
-    metadata = epoch_metadata(center, recording)
+    metadata = (epoch_metadata(center, recording) if epochs is None
+                else epochs.metadata.reset_index(drop=True).copy())
     raw = mne.io.read_raw_bdf(BASE_DATA_DIR / f"center_{center}" / recording / FILE_NAMES["EEG"],
                               preload=False, verbose=False)
     try:

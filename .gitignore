@@ -212,6 +212,7 @@ __marimo__/
 /p300_analysis/**/results/
 /p300_analysis/experiments/p300_primary_research/redacted.zip
 /p300_analysis/experiments/**/results/
+/p300_analysis/experiments/blink_detection/result/
 
 # Личные настройки анализа (см. config_local.example.py, settings_local.example.py)
 config_local.py

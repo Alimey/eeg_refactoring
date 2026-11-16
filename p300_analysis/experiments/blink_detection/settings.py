@@ -6,6 +6,8 @@ from config import SAVE_DPI
 
 # Папка результатов этого исследования.
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
+# Основной анализ с исключением эпох с морганием (main_analysis.py).
+ANALYSIS_RESULTS_DIR = Path(__file__).resolve().parent / "result"
 DPI = SAVE_DPI
 
 # Испытуемые этого исследования: [(центр, индекс записи в DATA_FOLDERS_DICT), ...].
