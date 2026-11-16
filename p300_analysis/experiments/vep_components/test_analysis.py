@@ -1,6 +1,8 @@
 """Проверки меток переходов, весов условий и пропусков пиков."""
 
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+import json
+import tempfile
 import sys
 import unittest
 from unittest.mock import patch
@@ -14,10 +16,29 @@ import pandas as pd
 
 from vep_components import settings as cfg
 from vep_components.analysis import balanced_views, cell_averages, compare_components, transition_labels
-from vep_components.main import prepare_channels
+from vep_components.main import prepare_channels, analyze_center, json_path
+from analysis_scope import result_directory
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_settings_manifest_serializes_windows_and_local_paths(self):
+        info = mne.create_info(["O1", "Oz", "O2", "Pz"], 250., "eeg")
+        subject = dict(name="recording", counts={}, n_unlabeled=0, n_epochs=10)
+        windows_path = PureWindowsPath("C:/Users/Lenovo/Результаты")
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch("vep_components.main.load_subject", return_value=subject), \
+                    patch("vep_components.main.prepare_channels", return_value=(info, np.arange(3), [0, 1, 2])), \
+                    patch("vep_components.main.selected_transitions", return_value=()), \
+                    patch.object(cfg, "RESULTS_DIR", windows_path):
+                analyze_center(0, ["recording"], Path(tmp))
+            manifest = json.loads((result_directory(tmp, 0) / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["settings"]["RESULTS_DIR"], str(windows_path))
+        self.assertIsInstance(manifest["settings"]["_LOCAL"], str)
+        self.assertEqual(manifest["retained_epochs"], {"recording": 10})
+        self.assertIsInstance(manifest["settings"]["SMOOTH_MS"], (int, float))
+        with self.assertRaises(TypeError):
+            json.dumps({"unsupported": object()}, default=json_path)
+
     def test_return_transition_uses_previous_test_not_next(self):
         records = [dict(type="Reference"), dict(type="Test", direction="+a", dE=3),
                    dict(type="Reference", direction="-b", dE=6),

@@ -2,7 +2,7 @@
 
 import argparse
 import json
-from pathlib import Path
+from pathlib import Path, PurePath
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -19,6 +19,12 @@ from vep_components import settings as cfg
 from vep_components.analysis import balanced_views, cell_averages, compare_components
 from vep_components.plotting import plot_topographies, plot_waveforms
 
+
+def json_path(value):
+    """Пути настроек сохраняются строками; прочие неподдерживаемые типы — ошибка."""
+    if isinstance(value, PurePath):
+        return str(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
 def load_subject(center, recording):
@@ -80,7 +86,8 @@ def analyze_center(center, recordings, output_root):
                     settings={k: v for k, v in vars(cfg).items() if k.isupper()},
                     excluded_transition_labels={s["name"]: s["n_unlabeled"] for s in subjects},
                     retained_epochs={s["name"]: s["n_epochs"] for s in subjects})
-    (folder / "settings.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    (folder / "settings.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2, default=json_path), encoding="utf-8")
     for transition in selected_transitions():
         destination = folder / transition
         destination.mkdir(exist_ok=True)
