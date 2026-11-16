@@ -19,6 +19,7 @@ from data_loading import person_process
 from group_analysis import analyze_subject, normalize_amplitudes
 from blink_detection import settings as cfg
 from blink_detection.main import analyze_recording
+from blink_detection.bad_channels import preprocessing
 
 
 def exclude_blink_epochs(epochs, table):
@@ -38,7 +39,11 @@ def collect_clean_results(subjects, output_root, snippets=False):
     results, diagnostics, topographies, summaries = [], [], [], []
     for center, index in subjects:
         recording = DATA_FOLDERS_DICT[center][index]
-        epochs = person_process(center, recording, include_event_details=True)
+        folder = result_directory(output_root, int(center)) / recording
+        options = {}
+        if cfg.INTERPOLATE_BAD_CHANNELS:
+            options['raw_preprocess'] = preprocessing(center, recording, folder)
+        epochs = person_process(center, recording, include_event_details=True, **options)
         summary = analyze_recording(center, recording, output_root, snippets=snippets, epochs=epochs)
         folder = result_directory(output_root, int(center)) / recording
         table = pd.read_csv(folder / "epochs.csv", float_precision="round_trip")
@@ -47,6 +52,10 @@ def collect_clean_results(subjects, output_root, snippets=False):
         table.loc[~table.blink_epoch].to_csv(folder / "retained_epochs.csv", index=False)
         summary.update(epochs_retained=len(clean), epochs_excluded=len(epochs) - len(clean),
                        exclusion_criterion="blink_epoch")
+        summary['channel_interpolation_enabled'] = cfg.INTERPOLATE_BAD_CHANNELS
+        if cfg.INTERPOLATE_BAD_CHANNELS:
+            report = pd.read_csv(folder / 'bad_channels.csv')
+            summary['interpolated_channels'] = ';'.join(report.loc[report.interpolated, 'channel'])
         print(f"  Основной анализ: оставлено {len(clean)}/{len(epochs)} эпох", flush=True)
         result, diagnostic, topography = analyze_subject(center, recording, index, epochs=clean)
         results.append(result)

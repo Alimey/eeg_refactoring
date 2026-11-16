@@ -58,6 +58,7 @@ class CleanAnalysisTests(unittest.TestCase):
                 table.to_csv(folder / 'epochs.csv', index=False)
                 return dict(center=center, recording=recording)
             with patch.object(analysis, 'person_process', return_value=epochs), \
+                    patch.object(analysis.cfg, 'INTERPOLATE_BAD_CHANNELS', False), \
                     patch.object(analysis, 'analyze_recording', side_effect=detect), \
                     patch.object(analysis, 'analyze_subject', return_value=({}, {}, ())) as analyze:
                 _, _, _, summaries = analysis.collect_clean_results([(center, index)], Path(root))

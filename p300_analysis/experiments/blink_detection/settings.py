@@ -8,6 +8,18 @@ from config import SAVE_DPI
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 # Основной анализ с исключением эпох с морганием (main_analysis.py).
 ANALYSIS_RESULTS_DIR = Path(__file__).resolve().parent / "result"
+# Восстановление плохих EEG-каналов перед фильтрацией в main_analysis.py.
+INTERPOLATE_BAD_CHANNELS = True
+BAD_CHANNEL_WINDOW_S = 5.0
+BAD_CHANNEL_DRIFT_UV = 200.0
+BAD_CHANNEL_DRIFT_RATIO = 5.0
+BAD_CHANNEL_DRIFT_FRACTION = 0.1
+BAD_CHANNEL_NOISE_UV = 60.0
+BAD_CHANNEL_NOISE_RATIO = 5.0
+BAD_CHANNEL_FLAT_UV = 0.5
+BAD_CHANNEL_MAX_FRACTION = 0.25
+# Дополнительно плохие каналы по записи: {(центр, "запись"): ("Fp1",)}.
+MANUAL_BAD_CHANNELS = {}
 DPI = SAVE_DPI
 
 # Испытуемые этого исследования: [(центр, индекс записи в DATA_FOLDERS_DICT), ...].

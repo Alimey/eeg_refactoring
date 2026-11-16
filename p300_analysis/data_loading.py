@@ -11,7 +11,8 @@ from event_filtering import filter_bad_json_events
 from analysis_scope import selected_transitions, transition_mode
 
 
-def person_process(center, folder_name, include_event_details=False, transition=None):
+def person_process(center, folder_name, include_event_details=False, transition=None,
+                   raw_preprocess=None):
     """Создаёт эпохи; опционально добавляет индексы JSON и ошибки синхронизации."""
     mode = transition_mode(transition)
     input_folder = BASE_DATA_DIR / f"center_{center}" / folder_name
@@ -20,6 +21,8 @@ def person_process(center, folder_name, include_event_details=False, transition=
 
     raw = mne.io.read_raw_bdf(eeg_path, preload=True)
     raw.set_montage("standard_1020", match_case=False, on_missing="warn")
+    if raw_preprocess is not None:
+        raw_preprocess(raw)
     raw.filter(0.5, 70.0)
     raw.notch_filter([50, 100, 150])
 
