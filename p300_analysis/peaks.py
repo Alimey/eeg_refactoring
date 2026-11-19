@@ -112,7 +112,7 @@ def make_adaptive_peak_windows(p100_latency, neg_latency):
     return p_window, n_window
 
 
-def extract_local_peak(data_uV, times_ms, window, sign, polarity, template_latency):
+def extract_local_peak(data_uV, times_ms, window, sign, polarity, template_latency, *, require_sign=False):
     """
     Возвращает амплитуду и латентность локального пика внутри окна.
 
@@ -127,6 +127,8 @@ def extract_local_peak(data_uV, times_ms, window, sign, polarity, template_laten
     idx_all, prom_all = _all_local_extrema(smoothed, polarity)
 
     keep = (times_ms[idx_all] > window[0]) & (times_ms[idx_all] < window[1])
+    if require_sign:
+        keep &= polarity * oriented[idx_all] > 0
     idx = idx_all[keep]
     prom = prom_all[keep]
     if len(idx) == 0:

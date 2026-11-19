@@ -11,7 +11,7 @@ from peaks import detect_subject_peak_pair
 SELECTION_METHOD = "early_response_baseline_v1"
 
 
-def select_component(epochs, weights, override=None):
+def select_component(epochs, weights, override=None, *, allow_missing_pair=False):
     """Возвращает номер с 1, оценки всех компонент и их средние ERP в мкВ."""
     data = epochs.get_data(copy=False)
     times = epochs.times * 1000
@@ -53,10 +53,10 @@ def select_component(epochs, weights, override=None):
     table = pd.DataFrame(rows)
     eligible = table[table.eligible]
     if override is None:
-        if eligible.empty:
+        if eligible.empty and not allow_missing_pair:
             raise ValueError("Автоподбор xDAWN: ни в одной компоненте нет подходящей пары P100–N145 "
                              "и ненулевого фона. Проверьте запись и окна поиска пиков.")
-        component = int(eligible.loc[eligible.score.idxmax(), "component"])
+        component = 1 if eligible.empty else int(eligible.loc[eligible.score.idxmax(), "component"])
     else:
         component = int(override)
         if not np.isfinite(table.iloc[component - 1].p100_time_ms):
