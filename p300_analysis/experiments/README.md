@@ -39,6 +39,7 @@ EPOCH_TRANSITION = "to_test"    # None — как в config.EPOCH_TRANSITION
 | [epoch_count_analysis/](epoch_count_analysis/README.md) | SNR и корреляции показателей VEP от числа эпох на человека |
 | [sync_quality_analysis/](sync_quality_analysis/README.md) | Метрики сопоставления EEG-триггеров и JSON-событий |
 | [transition_comparison/](transition_comparison/README.md) | VEP при переходах Reference → Test и Test → Reference на одном холсте с пиками P100 и N145 |
+| [alpha_phase/](alpha_phase/README.md) | Сравнение амплитуды P1 на пике и во впадине затылочной альфы |
 | [vep_components/](vep_components/README.md) | Описательный поиск общих компонентов VEP по времени, полярности и топографии |
 | [p300_primary_research/](p300_primary_research/README.md) | Архив: первоначальные версии анализа, P300, TRCA, ICA, xDAWN |
 
