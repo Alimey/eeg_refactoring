@@ -18,8 +18,10 @@ from direction_lda import settings
 from direction_lda.analysis import FEATURES, classify, peak_features, split_epochs
 
 
-def run(epochs, folder, center, recording, transition, per_condition, seed):
+def run(epochs, output_dir, center, recording, transition, per_condition, seed):
     train, test, counts = split_epochs(epochs.metadata, per_condition, seed)
+    used_per_condition = int((counts.train + counts.test).iloc[0])
+    folder = output_dir / f"center_{center}" / recording / transition / f"n{used_per_condition}_seed{seed}"
     # Оставляем фон и интервал всех пиков с запасом для сглаживания.
     epochs.crop(tmax=(settings.LATE_PEAK_WINDOW_MS[1] + 30) / 1000)
     train_features, test_features, peak_info = peak_features(epochs, train, test)
@@ -27,7 +29,8 @@ def run(epochs, folder, center, recording, transition, per_condition, seed):
     y_test = epochs.metadata.iloc[test]["direction"]
     predictions, confusion, metrics = classify(train_features, test_features, y_train, y_test)
     metrics.update(center=center, recording=recording, transition=transition, seed=seed,
-                   epochs_per_condition=per_condition, peaks=peak_info,
+                   epochs_per_condition=used_per_condition, epochs_per_condition_limit=per_condition,
+                   peaks=peak_info,
                    lda=dict(solver="lsqr", shrinkage="auto"))
 
     tables = []
@@ -45,7 +48,7 @@ def run(epochs, folder, center, recording, transition, per_condition, seed):
     (folder / "metrics.json").write_text(
         json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
     )
-    print(f"Train {len(train)}, test {len(test)}, accuracy {metrics['accuracy']:.2%}")
+    print(f"Эпох на условие: {used_per_condition}. Train {len(train)}, test {len(test)}, accuracy {metrics['accuracy']:.2%}")
     print(f"Результаты: {folder}")
 
 
@@ -54,7 +57,8 @@ def main():
     parser.add_argument("--center", type=int, required=True, choices=sorted(DATA_FOLDERS_DICT))
     parser.add_argument("--recording", required=True, help="Имя папки записи, например 2026_08_11")
     parser.add_argument("--transition", choices=TRANSITION_TITLES, default=settings.EPOCH_TRANSITION)
-    parser.add_argument("--epochs-per-condition", type=int, default=settings.EPOCHS_PER_CONDITION)
+    parser.add_argument("--epochs-per-condition", type=int, default=settings.EPOCHS_PER_CONDITION,
+                        help="Верхний предел эпох на условие; по умолчанию общий доступный максимум")
     parser.add_argument("--seed", type=int, default=settings.SEED)
     parser.add_argument("--output-dir", type=Path, default=settings.RESULTS_DIR)
     parser.add_argument("--check-timestamps", action="store_true",
@@ -74,9 +78,7 @@ def main():
             return
         epochs = person_process(args.center, args.recording, include_event_details=True,
                                 transition=args.transition)
-        folder = (args.output_dir / f"center_{args.center}" / args.recording / args.transition
-                  / f"n{args.epochs_per_condition}_seed{args.seed}")
-        run(epochs, folder, args.center, args.recording, args.transition, args.epochs_per_condition, args.seed)
+        run(epochs, args.output_dir, args.center, args.recording, args.transition, args.epochs_per_condition, args.seed)
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f"Ошибка: {error}\n")
 

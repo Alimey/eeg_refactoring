@@ -18,50 +18,67 @@ PEAK_NAMES = ("p100", "n145", "late_positive")
 FEATURES = [f"{peak}_{measure}" for peak in PEAK_NAMES for measure in ("uv", "ms")]
 
 
+def take_epochs(pairs, singles, size, rng):
+    """Отбирает эпохи и возвращает предъявления, которых отбор не затронул."""
+    n_pairs = min(size // 2, len(pairs))
+    n_singles = min(size - 2 * n_pairs, len(singles))
+    selected = [index for group in pairs[:n_pairs] + singles[:n_singles] for index in group]
+    if len(selected) < size:
+        # Для нечётной квоты без одиночных эпох используется один переход пары.
+        # Второй переход этой пары также исключается из дальнейшего отбора.
+        selected.append(rng.choice(pairs[n_pairs]))
+        n_pairs += 1
+    return selected, pairs[n_pairs:], singles[n_singles:]
+
+
 def split_epochs(metadata, per_condition, seed):
-    """Возвращает позиционные индексы эпох с пропорцией 80/20 в каждом условии."""
-    if per_condition <= 0 or per_condition % 10:
-        raise ValueError("Число эпох на условие должно быть положительным и кратным 10.")
+    """Балансирует условия и делит их по предъявлениям в пропорции около 80/20."""
+    if per_condition is not None and per_condition < 2:
+        raise ValueError("Лимит на условие должен быть не меньше двух эпох.")
     if len(DIRECTIONS) != 4 or len(CONTRASTS) != 5:
         raise ValueError("Для эксперимента нужны четыре направления и пять контрастов.")
 
-    rng = np.random.default_rng(seed)
-    train_size = 4 * per_condition // 5
-    train, test, rows = [], [], []
+    groups, rows = [], []
     metadata = metadata.reset_index(drop=True)
     for direction in DIRECTIONS:
         for contrast in CONTRASTS:
             cell = metadata[(metadata.direction == direction) & (metadata.dE == contrast)]
-            presentations = cell.groupby("test_json_index")
-            sizes = presentations.size()
-            pairs = sizes[sizes == 2].index.to_numpy()
-            singles = sizes[sizes == 1].index.to_numpy()
+            presentations = list(cell.groupby("test_json_index").indices.values())
+            if any(len(indices) > 2 for indices in presentations) or sum(map(len, presentations)) != len(cell):
+                raise ValueError(f"Некорректная группировка эпох по предъявлениям: {direction}, dE={contrast}.")
+            positions = cell.index.to_numpy()
+            pairs = [positions[indices] for indices in presentations if len(indices) == 2]
+            singles = [positions[indices] for indices in presentations if len(indices) == 1]
+            groups.append((pairs, singles))
             rows.append(dict(direction=direction, dE=contrast, available=len(cell),
                              paired_presentations=len(pairs), single_presentations=len(singles)))
-            if len(cell) < per_condition:
-                continue
-            if not sizes.isin([1, 2]).all() or sizes.sum() != len(cell):
-                raise ValueError(f"Некорректная группировка эпох по предъявлениям: {direction}, dE={contrast}.")
-
-            # Два перехода одного Test остаются вместе. Одиночные эпохи нужны,
-            # только если полных пар недостаточно для заданного размера.
-            pair_count = min(len(pairs), per_condition // 2)
-            chosen_pairs = rng.permutation(pairs)[:pair_count]
-            single_count = per_condition - 2 * pair_count
-            chosen_singles = rng.permutation(singles)[:single_count]
-            units = [(key,) for key in chosen_pairs]
-            units.extend(zip(chosen_singles[::2], chosen_singles[1::2]))
-            for rank, i in enumerate(rng.permutation(len(units))):
-                target = train if 2 * rank < train_size else test
-                for key in units[i]:
-                    target.extend(presentations.get_group(key).index)
 
     counts = pd.DataFrame(rows)
-    shortage = counts[counts.available < per_condition]
-    if not shortage.empty:
-        details = ", ".join(f"{r.direction} × {r.dE}: {r.available}" for r in shortage.itertuples())
-        raise ValueError(f"Требуется {per_condition} эпох в каждом условии. Доступно меньше в {details}.")
-    return np.sort(train), np.sort(test), counts.assign(train=train_size, test=per_condition - train_size)
+    insufficient = counts[counts.paired_presentations + counts.single_presentations < 2]
+    if not insufficient.empty:
+        details = ", ".join(f"{r.direction} × {r.dE}" for r in insufficient.itertuples())
+        raise ValueError(f"Для обучения и теста нужны разные предъявления в каждом условии. Проверьте {details}.")
+
+    size = int(counts.available.min())
+    if per_condition is not None:
+        size = min(size, per_condition)
+    # Нечётная тестовая квота требует одиночной эпохи или запаса на один
+    # неиспользованный переход, если все предъявления в условии парные.
+    even_test_required = ((counts.available == size) & (counts.single_presentations == 0)).any()
+    step = 2 if even_test_required else 1
+    test_size = min(range(step, size, step), key=lambda n: abs(5 * n - size))
+
+    rng = np.random.default_rng(seed)
+    train, test = [], []
+    for pairs, singles in groups:
+        pairs = [pairs[i] for i in rng.permutation(len(pairs))]
+        singles = [singles[i] for i in rng.permutation(len(singles))]
+        test_cell, pairs, singles = take_epochs(pairs, singles, test_size, rng)
+        train_cell, _, _ = take_epochs(pairs, singles, size - test_size, rng)
+        test.extend(test_cell)
+        train.extend(train_cell)
+
+    return np.sort(train), np.sort(test), counts.assign(train=size - test_size, test=test_size)
 
 
 def peak_features(epochs, train, test):

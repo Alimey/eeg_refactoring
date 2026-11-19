@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
-EPOCHS_PER_CONDITION = 200
+EPOCHS_PER_CONDITION = None  # None — максимум, общий для всех условий
 EPOCH_TRANSITION = "both"
 SEED = 42
 LATE_PEAK_WINDOW_MS = (210, 350)
