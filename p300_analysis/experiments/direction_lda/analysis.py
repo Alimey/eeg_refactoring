@@ -90,9 +90,8 @@ def make_batches(metadata, indices):
     ])
 
 
-def peak_features(epochs, train_batches, test_batches):
-    """Обучает xDAWN на train и измеряет пики на одноканальных средних."""
-    train_epochs = epochs[np.sort(train_batches.ravel())]
+def fit_peak_projection(train_epochs):
+    """Определяет одноканальную проекцию и окна трёх пиков по заданным эпохам."""
     weights, _ = fit_xdawn(train_epochs)
     component, candidates, templates = select_component(train_epochs, weights)
     selected = candidates.loc[candidates.selected].iloc[0]
@@ -100,7 +99,7 @@ def peak_features(epochs, train_batches, test_batches):
     early_latencies = (float(selected.p100_time_ms), float(selected.n145_time_ms))
     early_windows = make_adaptive_peak_windows(*early_latencies)
     late_window = settings.LATE_PEAK_WINDOW_MS
-    times = epochs.times * 1000
+    times = train_epochs.times * 1000
     if not early_windows[1][1] <= late_window[0] < late_window[1] < times[-1]:
         raise ValueError("Окно позднего пика должно находиться после N145 и внутри эпохи.")
     midpoint = sum(late_window) / 2
@@ -112,31 +111,46 @@ def peak_features(epochs, train_batches, test_batches):
     latencies = (*early_latencies, late_latency)
     peaks = list(zip(windows, (1, -1, 1), latencies))
     projection = weights[component - 1] * 1e6
-    del train_epochs
-
-    features = []
-    for batches in (train_batches, test_batches):
-        waves = np.einsum("c,nct->nt", projection, epochs.get_data(item=batches.ravel()))
-        averages = waves.reshape(*batches.shape, len(times)).mean(axis=1)
-        features.append(np.asarray([
-            [value for window, polarity, latency in peaks
-             for value in extract_local_peak(wave, times, window, sign, polarity, latency)]
-            for wave in averages
-        ]))
     info = dict(component=component, sign=sign, windows_ms=dict(zip(PEAK_NAMES, windows)),
                 template_latencies_ms=dict(zip(PEAK_NAMES, latencies)))
+    return projection, peaks, info
+
+
+def average_projected_epochs(epochs, batches, projection):
+    """Усредняет одноканальную проекцию по эпохам каждой группы."""
+    waves = np.einsum("c,nct->nt", projection, epochs.get_data(item=batches.ravel()))
+    return waves.reshape(*batches.shape, len(epochs.times)).mean(axis=-2)
+
+
+def peak_features(epochs, train_batches, test_batches):
+    """Обучает xDAWN на train и измеряет пики на одноканальных средних."""
+    projection, peaks, info = fit_peak_projection(epochs[np.sort(train_batches.ravel())])
+    times = epochs.times * 1000
+    features = []
+    for batches in (train_batches, test_batches):
+        averages = average_projected_epochs(epochs, batches, projection)
+        features.append(np.asarray([
+            [value for window, polarity, latency in peaks
+             for value in extract_local_peak(wave, times, window, info["sign"], polarity, latency)]
+            for wave in averages
+        ]))
     return features[0], features[1], info
+
+
+def fit_lda(train_features, y_train, feature_names):
+    """Обучает LDA со shrinkage и заполнением пропусков по train."""
+    has_values = np.isfinite(train_features).any(axis=0)
+    if not has_values.all():
+        missing = ", ".join(np.asarray(feature_names)[~has_values])
+        raise ValueError(f"В обучающей выборке нет измерений для признаков: {missing}.")
+    model = make_pipeline(SimpleImputer(strategy="median"),
+                          LinearDiscriminantAnalysis(solver="lsqr", shrinkage="auto"))
+    return model.fit(train_features, y_train)
 
 
 def classify(train_features, test_features, y_train, y_test):
     """Оценивает удержанную выборку с медианным заполнением по train."""
-    has_values = np.isfinite(train_features).any(axis=0)
-    if not has_values.all():
-        missing = ", ".join(np.asarray(FEATURES)[~has_values])
-        raise ValueError(f"В обучающей выборке нет измерений для признаков: {missing}.")
-    model = make_pipeline(SimpleImputer(strategy="median"),
-                          LinearDiscriminantAnalysis(solver="lsqr", shrinkage="auto"))
-    model.fit(train_features, y_train)
+    model = fit_lda(train_features, y_train, FEATURES)
     predictions = model.predict(test_features)
     metrics = dict(
         n_train=len(y_train),

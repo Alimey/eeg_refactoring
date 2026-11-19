@@ -42,6 +42,7 @@ EPOCH_TRANSITION = "to_test"    # None — как в config.EPOCH_TRANSITION
 | [alpha_phase/](alpha_phase/README.md) | Сравнение амплитуды P1 на пике и во впадине затылочной альфы |
 | [vep_components/](vep_components/README.md) | Описательный поиск общих компонентов VEP по времени, полярности и топографии |
 | [direction_lda/](direction_lda/README.md) | Классификация четырёх цветовых направлений по трём пикам на средних сигналах из 10 эпох |
+| [center_direction_lda/](center_direction_lda/README.md) | Общая LDA центра по нормализованным амплитудам, 20 условий на человека |
 | [p300_primary_research/](p300_primary_research/README.md) | Архив: первоначальные версии анализа, P300, TRCA, ICA, xDAWN |
 
 Архивные скрипты не адаптировались к новой структуре и могут содержать
