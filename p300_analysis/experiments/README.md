@@ -41,7 +41,7 @@ EPOCH_TRANSITION = "to_test"    # None — как в config.EPOCH_TRANSITION
 | [transition_comparison/](transition_comparison/README.md) | VEP при переходах Reference → Test и Test → Reference на одном холсте с пиками P100 и N145 |
 | [alpha_phase/](alpha_phase/README.md) | Сравнение амплитуды P1 на пике и во впадине затылочной альфы |
 | [vep_components/](vep_components/README.md) | Описательный поиск общих компонентов VEP по времени, полярности и топографии |
-| [direction_lda/](direction_lda/README.md) | Классификация четырёх цветовых направлений по амплитудам и латентностям трёх пиков отдельных эпох |
+| [direction_lda/](direction_lda/README.md) | Классификация четырёх цветовых направлений по трём пикам на средних сигналах из 10 эпох |
 | [p300_primary_research/](p300_primary_research/README.md) | Архив: первоначальные версии анализа, P300, TRCA, ICA, xDAWN |
 
 Архивные скрипты не адаптировались к новой структуре и могут содержать

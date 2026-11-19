@@ -14,27 +14,24 @@ from xdawn import fit_xdawn
 from direction_lda import settings
 
 
+EPOCHS_PER_AVERAGE = 10
 PEAK_NAMES = ("p100", "n145", "late_positive")
 FEATURES = [f"{peak}_{measure}" for peak in PEAK_NAMES for measure in ("uv", "ms")]
 
 
-def take_epochs(pairs, singles, size, rng):
-    """Отбирает эпохи и возвращает предъявления, которых отбор не затронул."""
+def take_epochs(pairs, singles, size):
+    """Отбирает чётное число эпох, сохраняя целые пары переходов."""
     n_pairs = min(size // 2, len(pairs))
-    n_singles = min(size - 2 * n_pairs, len(singles))
+    n_singles = size - 2 * n_pairs
     selected = [index for group in pairs[:n_pairs] + singles[:n_singles] for index in group]
-    if len(selected) < size:
-        # Для нечётной квоты без одиночных эпох используется один переход пары.
-        # Второй переход этой пары также исключается из дальнейшего отбора.
-        selected.append(rng.choice(pairs[n_pairs]))
-        n_pairs += 1
     return selected, pairs[n_pairs:], singles[n_singles:]
 
 
 def split_epochs(metadata, per_condition, seed):
-    """Балансирует условия и делит их по предъявлениям в пропорции около 80/20."""
-    if per_condition is not None and per_condition < 2:
-        raise ValueError("Лимит на условие должен быть не меньше двух эпох.")
+    """Делит предъявления на выборки с квотами, кратными размеру усреднения."""
+    minimum = 2 * EPOCHS_PER_AVERAGE
+    if per_condition is not None and per_condition < minimum:
+        raise ValueError(f"Лимит должен вмещать хотя бы две группы по {EPOCHS_PER_AVERAGE} эпох.")
     if len(DIRECTIONS) != 4 or len(CONTRASTS) != 5:
         raise ValueError("Для эксперимента нужны четыре направления и пять контрастов.")
 
@@ -54,36 +51,48 @@ def split_epochs(metadata, per_condition, seed):
                              paired_presentations=len(pairs), single_presentations=len(singles)))
 
     counts = pd.DataFrame(rows)
-    insufficient = counts[counts.paired_presentations + counts.single_presentations < 2]
+    insufficient = counts[counts.available < minimum]
     if not insufficient.empty:
-        details = ", ".join(f"{r.direction} × {r.dE}" for r in insufficient.itertuples())
-        raise ValueError(f"Для обучения и теста нужны разные предъявления в каждом условии. Проверьте {details}.")
+        details = ", ".join(f"{r.direction} × {r.dE}: {r.available}" for r in insufficient.itertuples())
+        raise ValueError(f"Для обучения и теста нужны хотя бы {minimum} эпох на условие. Доступно меньше в {details}.")
 
     size = int(counts.available.min())
     if per_condition is not None:
         size = min(size, per_condition)
-    # Нечётная тестовая квота требует одиночной эпохи или запаса на один
-    # неиспользованный переход, если все предъявления в условии парные.
-    even_test_required = ((counts.available == size) & (counts.single_presentations == 0)).any()
-    step = 2 if even_test_required else 1
-    test_size = min(range(step, size, step), key=lambda n: abs(5 * n - size))
+    n_averages = size // EPOCHS_PER_AVERAGE
+    test_averages = max(1, round(n_averages / 5))
+    train_averages = n_averages - test_averages
+    train_size = train_averages * EPOCHS_PER_AVERAGE
+    test_size = test_averages * EPOCHS_PER_AVERAGE
 
     rng = np.random.default_rng(seed)
     train, test = [], []
     for pairs, singles in groups:
         pairs = [pairs[i] for i in rng.permutation(len(pairs))]
         singles = [singles[i] for i in rng.permutation(len(singles))]
-        test_cell, pairs, singles = take_epochs(pairs, singles, test_size, rng)
-        train_cell, _, _ = take_epochs(pairs, singles, size - test_size, rng)
+        test_cell, pairs, singles = take_epochs(pairs, singles, test_size)
+        train_cell, _, _ = take_epochs(pairs, singles, train_size)
         test.extend(test_cell)
         train.extend(train_cell)
 
-    return np.sort(train), np.sort(test), counts.assign(train=size - test_size, test=test_size)
+    counts = counts.assign(train=train_size, test=test_size,
+                           train_averages=train_averages, test_averages=test_averages)
+    return np.sort(train), np.sort(test), counts
 
 
-def peak_features(epochs, train, test):
-    """Обучает xDAWN и выбирает окна по ERP обучающей выборки."""
-    train_epochs = epochs[train]
+def make_batches(metadata, indices):
+    """Формирует десятки из эпох одного условия в порядке их записи."""
+    selected = metadata.iloc[indices]
+    conditions = selected.groupby(["direction", "dE"], sort=False)
+    return np.concatenate([
+        indices[positions].reshape(-1, EPOCHS_PER_AVERAGE)
+        for positions in conditions.indices.values()
+    ])
+
+
+def peak_features(epochs, train_batches, test_batches):
+    """Обучает xDAWN на train и измеряет пики на одноканальных средних."""
+    train_epochs = epochs[np.sort(train_batches.ravel())]
     weights, _ = fit_xdawn(train_epochs)
     component, candidates, templates = select_component(train_epochs, weights)
     selected = candidates.loc[candidates.selected].iloc[0]
@@ -106,12 +115,13 @@ def peak_features(epochs, train, test):
     del train_epochs
 
     features = []
-    for indices in (train, test):
-        waves = np.einsum("c,nct->nt", projection, epochs.get_data(item=indices))
+    for batches in (train_batches, test_batches):
+        waves = np.einsum("c,nct->nt", projection, epochs.get_data(item=batches.ravel()))
+        averages = waves.reshape(*batches.shape, len(times)).mean(axis=1)
         features.append(np.asarray([
             [value for window, polarity, latency in peaks
              for value in extract_local_peak(wave, times, window, sign, polarity, latency)]
-            for wave in waves
+            for wave in averages
         ]))
     info = dict(component=component, sign=sign, windows_ms=dict(zip(PEAK_NAMES, windows)),
                 template_latencies_ms=dict(zip(PEAK_NAMES, latencies)))
