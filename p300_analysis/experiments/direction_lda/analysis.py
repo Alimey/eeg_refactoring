@@ -1,10 +1,13 @@
-"""Разбиение по предъявлениям, выделение пиков и оценка LDA."""
+"""Готовит по одной точке на условие и обучает общую LDA центра."""
+
+from itertools import product
 
 import numpy as np
 import pandas as pd
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+from sklearn.model_selection import LeaveOneGroupOut
 from sklearn.pipeline import make_pipeline
 
 from component_selection import select_component
@@ -16,78 +19,9 @@ from direction_lda import settings
 
 EPOCHS_PER_AVERAGE = 10
 PEAK_NAMES = ("p100", "n145", "late_positive")
-FEATURES = [f"{peak}_{measure}" for peak in PEAK_NAMES for measure in ("uv", "ms")]
-
-
-def take_epochs(pairs, singles, size):
-    """Отбирает чётное число эпох, сохраняя целые пары переходов."""
-    n_pairs = min(size // 2, len(pairs))
-    n_singles = size - 2 * n_pairs
-    selected = [index for group in pairs[:n_pairs] + singles[:n_singles] for index in group]
-    return selected, pairs[n_pairs:], singles[n_singles:]
-
-
-def split_epochs(metadata, per_condition, seed):
-    """Делит предъявления на выборки с квотами, кратными размеру усреднения."""
-    minimum = 2 * EPOCHS_PER_AVERAGE
-    if per_condition is not None and per_condition < minimum:
-        raise ValueError(f"Лимит должен вмещать хотя бы две группы по {EPOCHS_PER_AVERAGE} эпох.")
-    if len(DIRECTIONS) != 4 or len(CONTRASTS) != 5:
-        raise ValueError("Для эксперимента нужны четыре направления и пять контрастов.")
-
-    groups, rows = [], []
-    metadata = metadata.reset_index(drop=True)
-    for direction in DIRECTIONS:
-        for contrast in CONTRASTS:
-            cell = metadata[(metadata.direction == direction) & (metadata.dE == contrast)]
-            presentations = list(cell.groupby("test_json_index").indices.values())
-            if any(len(indices) > 2 for indices in presentations) or sum(map(len, presentations)) != len(cell):
-                raise ValueError(f"Некорректная группировка эпох по предъявлениям: {direction}, dE={contrast}.")
-            positions = cell.index.to_numpy()
-            pairs = [positions[indices] for indices in presentations if len(indices) == 2]
-            singles = [positions[indices] for indices in presentations if len(indices) == 1]
-            groups.append((pairs, singles))
-            rows.append(dict(direction=direction, dE=contrast, available=len(cell),
-                             paired_presentations=len(pairs), single_presentations=len(singles)))
-
-    counts = pd.DataFrame(rows)
-    insufficient = counts[counts.available < minimum]
-    if not insufficient.empty:
-        details = ", ".join(f"{r.direction} × {r.dE}: {r.available}" for r in insufficient.itertuples())
-        raise ValueError(f"Для обучения и теста нужны хотя бы {minimum} эпох на условие. Доступно меньше в {details}.")
-
-    size = int(counts.available.min())
-    if per_condition is not None:
-        size = min(size, per_condition)
-    n_averages = size // EPOCHS_PER_AVERAGE
-    test_averages = max(1, round(n_averages / 5))
-    train_averages = n_averages - test_averages
-    train_size = train_averages * EPOCHS_PER_AVERAGE
-    test_size = test_averages * EPOCHS_PER_AVERAGE
-
-    rng = np.random.default_rng(seed)
-    train, test = [], []
-    for pairs, singles in groups:
-        pairs = [pairs[i] for i in rng.permutation(len(pairs))]
-        singles = [singles[i] for i in rng.permutation(len(singles))]
-        test_cell, pairs, singles = take_epochs(pairs, singles, test_size)
-        train_cell, _, _ = take_epochs(pairs, singles, train_size)
-        test.extend(test_cell)
-        train.extend(train_cell)
-
-    counts = counts.assign(train=train_size, test=test_size,
-                           train_averages=train_averages, test_averages=test_averages)
-    return np.sort(train), np.sort(test), counts
-
-
-def make_batches(metadata, indices):
-    """Формирует десятки из эпох одного условия в порядке их записи."""
-    selected = metadata.iloc[indices]
-    conditions = selected.groupby(["direction", "dE"], sort=False)
-    return np.concatenate([
-        indices[positions].reshape(-1, EPOCHS_PER_AVERAGE)
-        for positions in conditions.indices.values()
-    ])
+CONDITIONS = tuple(product(DIRECTIONS, CONTRASTS))
+AMPLITUDES = [f"{name}_uv" for name in PEAK_NAMES]
+FEATURES = [f"{name}_normalized" for name in PEAK_NAMES]
 
 
 def fit_peak_projection(train_epochs):
@@ -122,21 +56,6 @@ def average_projected_epochs(epochs, batches, projection):
     return waves.reshape(*batches.shape, len(epochs.times)).mean(axis=-2)
 
 
-def peak_features(epochs, train_batches, test_batches):
-    """Обучает xDAWN на train и измеряет пики на одноканальных средних."""
-    projection, peaks, info = fit_peak_projection(epochs[np.sort(train_batches.ravel())])
-    times = epochs.times * 1000
-    features = []
-    for batches in (train_batches, test_batches):
-        averages = average_projected_epochs(epochs, batches, projection)
-        features.append(np.asarray([
-            [value for window, polarity, latency in peaks
-             for value in extract_local_peak(wave, times, window, info["sign"], polarity, latency)]
-            for wave in averages
-        ]))
-    return features[0], features[1], info
-
-
 def fit_lda(train_features, y_train, feature_names):
     """Обучает LDA со shrinkage и заполнением пропусков по train."""
     has_values = np.isfinite(train_features).any(axis=0)
@@ -148,22 +67,73 @@ def fit_lda(train_features, y_train, feature_names):
     return model.fit(train_features, y_train)
 
 
-def classify(train_features, test_features, y_train, y_test):
-    """Оценивает удержанную выборку с медианным заполнением по train."""
-    model = fit_lda(train_features, y_train, FEATURES)
-    predictions = model.predict(test_features)
-    metrics = dict(
-        n_train=len(y_train),
-        n_test=len(y_test),
-        accuracy=accuracy_score(y_test, predictions),
-        chance_accuracy=1 / len(DIRECTIONS),
-        classification_report=classification_report(
-            y_test, predictions, labels=DIRECTIONS, output_dict=True, zero_division=0,
-        ),
-        missing_train=dict(zip(FEATURES, np.isnan(train_features).sum(axis=0).tolist())),
-        missing_test=dict(zip(FEATURES, np.isnan(test_features).sum(axis=0).tolist())),
-        train_medians=dict(zip(FEATURES, model.named_steps["simpleimputer"].statistics_.tolist())),
-    )
-    matrix = pd.DataFrame(confusion_matrix(y_test, predictions, labels=DIRECTIONS),
-                          index=pd.Index(DIRECTIONS, name="true_direction"), columns=DIRECTIONS)
-    return predictions, matrix, metrics
+def condition_batches(metadata):
+    """Сохраняет одинаковое число целых десяток во всех условиях человека."""
+    groups = metadata.groupby(["direction", "dE"]).indices
+    available = [len(groups.get(condition, ())) for condition in CONDITIONS]
+    n_batches = min(available) // EPOCHS_PER_AVERAGE
+    if not n_batches:
+        shortage = ", ".join(f"{d} × {c}: {n}" for (d, c), n in zip(CONDITIONS, available)
+                             if n < EPOCHS_PER_AVERAGE)
+        raise ValueError(f"Нужно хотя бы {EPOCHS_PER_AVERAGE} эпох на условие. Доступно меньше в {shortage}.")
+    n_epochs = n_batches * EPOCHS_PER_AVERAGE
+    batches = np.stack([groups[cell][:n_epochs].reshape(n_batches, EPOCHS_PER_AVERAGE)
+                        for cell in CONDITIONS])
+    return batches, available
+
+
+def subject_points(epochs, recording):
+    """Возвращает 20 строк с амплитудами средних сигналов одного человека."""
+    batches, available = condition_batches(epochs.metadata)
+    epochs.crop(tmax=(settings.LATE_PEAK_WINDOW_MS[1] + 30) / 1000)
+    projection, peaks, info = fit_peak_projection(epochs[np.sort(batches.ravel())])
+    averages = average_projected_epochs(epochs, batches, projection).mean(axis=1)
+    times = epochs.times * 1000
+    amplitudes = pd.DataFrame([
+        [extract_local_peak(wave, times, window, info["sign"], polarity, latency)[0]
+         for window, polarity, latency in peaks]
+        for wave in averages
+    ], columns=AMPLITUDES)
+    scales = amplitudes.abs().mean()
+    normalized = amplitudes.div(scales.where(scales > 0)).set_axis(FEATURES, axis=1)
+
+    points = pd.DataFrame(CONDITIONS, columns=["direction", "dE"])
+    points = points.assign(recording=recording, available_epochs=available,
+                           used_epochs=batches.shape[1] * EPOCHS_PER_AVERAGE,
+                           n_averages=batches.shape[1])
+    info["normalization_scales_uv"] = {
+        peak: float(scales[column]) if scales[column] > 0 else None
+        for peak, column in zip(PEAK_NAMES, AMPLITUDES)
+    }
+    return points.join(amplitudes).join(normalized), info
+
+
+def train_center(points):
+    """Оценивает LDA по удержанным людям и обучает итоговую модель на всех."""
+    x = points[FEATURES].to_numpy()
+    y = points.direction.to_numpy()
+    groups = points.recording.to_numpy()
+    if points.recording.nunique() < 2:
+        raise ValueError("Для оценки с удержанным человеком нужны хотя бы два человека.")
+
+    predicted = np.empty_like(y)
+    folds = []
+    for train, test in LeaveOneGroupOut().split(x, y, groups):
+        held_out = groups[test[0]]
+        try:
+            model = fit_lda(x[train], y[train], FEATURES)
+        except ValueError as error:
+            raise ValueError(f"Удержанная запись {held_out}: {error}") from error
+        predicted[test] = model.predict(x[test])
+        folds.append(dict(recording=held_out, n_train=len(train), n_test=len(test),
+                          accuracy=accuracy_score(y[test], predicted[test])))
+
+    model = fit_lda(x, y, FEATURES)
+    matrix = pd.DataFrame(confusion_matrix(y, predicted, labels=DIRECTIONS), columns=DIRECTIONS,
+                          index=pd.Index(DIRECTIONS, name="true_direction"))
+    metrics = dict(n_subjects=len(folds), n_points=len(y), points_per_subject=len(CONDITIONS),
+                   chance_accuracy=1 / len(DIRECTIONS), held_out_accuracy=accuracy_score(y, predicted),
+                   classification_report=classification_report(y, predicted, labels=DIRECTIONS,
+                                                               output_dict=True, zero_division=0),
+                   folds=folds)
+    return model, predicted, matrix, metrics
