@@ -38,6 +38,36 @@ def save_figures(figures, folder, name):
         plt.close(figure)
 
 
+def fit_alpha_ica(diagnostic):
+    """Выбирает число устойчивых PCA-компонент для FastICA на EEG-каналах."""
+    data = diagnostic.get_data(reject_by_annotation="omit")
+    if data.shape[1] < 2 or not np.isfinite(data).all():
+        raise ValueError("Для ICA нужны конечные данные ЭЭГ после исключения плохих интервалов.")
+    variances = np.maximum(np.linalg.eigvalsh(np.cov(data))[::-1], 0)
+    del data
+    # MNE использует один масштаб для EEG-каналов и считает матрицу смешивания
+    # неустойчивой при отношении наибольшей дисперсии к наименьшей от 10⁶.
+    n_stable = np.count_nonzero(variances > variances[0] * 1e-6)
+    if n_stable < 2:
+        raise ValueError(
+            f"После предобработки ЭЭГ имеет {n_stable} устойчивых PCA-компонент. "
+            "Для разделения источников ICA нужны хотя бы две. "
+            "Проверьте, есть ли независимый сигнал на нескольких каналах."
+        )
+
+    variance_fraction = variances.cumsum() / variances.sum()
+    n_at_99_percent = np.searchsorted(variance_fraction, 0.99, side="right") + 1
+    n_components = min(n_at_99_percent, n_stable)
+    if n_at_99_percent == 1:
+        n_components = n_stable
+        mne.utils.logger.info(
+            f"Первая PCA-компонента объясняет {variance_fraction[0]:.3%} дисперсии. "
+            f"Для ICA используются все устойчивые компоненты ({n_components})."
+        )
+    return ICA(n_components=int(n_components), method="fastica", random_state=42,
+               max_iter=1000).fit(diagnostic)
+
+
 def inspect_ica(raw, folder, n_plots, show_sources):
     folder.mkdir(parents=True, exist_ok=True)
     model_path = folder / "alpha-ica.fif"
@@ -46,8 +76,7 @@ def inspect_ica(raw, folder, n_plots, show_sources):
     if model_path.is_file():
         ica = read_ica(model_path)
     else:
-        ica = ICA(n_components=0.99, method="fastica", random_state=42, max_iter=1000)
-        ica.fit(diagnostic)
+        ica = fit_alpha_ica(diagnostic)
         ica.save(model_path)
     components = ica.get_components()
     names = ica.ch_names
