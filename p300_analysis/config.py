@@ -82,7 +82,7 @@ TOPO_MAX_COLS = 3
 
 # Подготовка данных и обучение xDAWN
 # "both": оба перехода; "to_test": Reference → Test; "to_reference": Test → Reference.
-EPOCH_TRANSITION = "to_test"
+EPOCH_TRANSITION = "both"
 ALIGN_MAX_ISI_ERR_MS = 25.0
 N_COMPONENTS = 4
 # Окно обучения xDAWN, мс
