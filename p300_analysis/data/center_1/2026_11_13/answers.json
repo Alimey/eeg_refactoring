@@ -1,0 +1,122 @@
+[
+  {
+    "time": 144,
+    "participant_answer": 122,
+    "correct_answer": 122
+  },
+  {
+    "time": 277,
+    "participant_answer": 126,
+    "correct_answer": 126
+  },
+  {
+    "time": 371,
+    "participant_answer": 83,
+    "correct_answer": 88
+  },
+  {
+    "time": 486,
+    "participant_answer": 98,
+    "correct_answer": 108
+  },
+  {
+    "time": 648,
+    "participant_answer": 147,
+    "correct_answer": 156
+  },
+  {
+    "time": 920,
+    "participant_answer": 136,
+    "correct_answer": 136
+  },
+  {
+    "time": 1032,
+    "participant_answer": 103,
+    "correct_answer": 108
+  },
+  {
+    "time": 1140,
+    "participant_answer": 82,
+    "correct_answer": 102
+  },
+  {
+    "time": 1297,
+    "participant_answer": 149,
+    "correct_answer": 150
+  },
+  {
+    "time": 1921,
+    "participant_answer": 120,
+    "correct_answer": 138
+  },
+  {
+    "time": 2028,
+    "participant_answer": 99,
+    "correct_answer": 98
+  },
+  {
+    "time": 2158,
+    "participant_answer": 126,
+    "correct_answer": 124
+  },
+  {
+    "time": 2298,
+    "participant_answer": 132,
+    "correct_answer": 134
+  },
+  {
+    "time": 2395,
+    "participant_answer": 92,
+    "correct_answer": 92
+  },
+  {
+    "time": 2985,
+    "participant_answer": 135,
+    "correct_answer": 150
+  },
+  {
+    "time": 3143,
+    "participant_answer": 151,
+    "correct_answer": 150
+  },
+  {
+    "time": 3272,
+    "participant_answer": 123,
+    "correct_answer": 124
+  },
+  {
+    "time": 3431,
+    "participant_answer": 135,
+    "correct_answer": 150
+  },
+  {
+    "time": 3568,
+    "participant_answer": 128,
+    "correct_answer": 130
+  },
+  {
+    "time": 3676,
+    "participant_answer": 103,
+    "correct_answer": 102
+  },
+  {
+    "time": 3792,
+    "participant_answer": 113,
+    "correct_answer": 110
+  },
+  {
+    "time": 3878,
+    "participant_answer": 81,
+    "correct_answer": 80
+  },
+  {
+    "time": 3966,
+    "participant_answer": 83,
+    "correct_answer": 82
+  },
+  {
+    "time": 4062,
+    "participant_answer": 91,
+    "correct_answer": 90
+  }
+]
