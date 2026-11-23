@@ -88,32 +88,32 @@ def analyze_center(center, recordings, output_root):
                     retained_epochs={s["name"]: s["n_epochs"] for s in subjects})
     (folder / "settings.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2, default=json_path), encoding="utf-8")
-    for transition in selected_transitions():
-        destination = folder / transition
-        destination.mkdir(exist_ok=True)
-        views, selection = balanced_views(subjects, transition, DIRECTIONS, CONTRASTS)
-        pd.DataFrame(selection).to_csv(destination / "conditions.csv", index=False)
-        excluded = [row for row in selection if row["view"] == "all" and not row["included"]]
-        if excluded:
-            print(f"  {transition}: исключено общих условий {len(excluded)}; см. conditions.csv", flush=True)
-        if not views:
-            raise ValueError(f"{transition}: нет общих цветовых условий у выбранных записей")
-        for pattern in ("topography_*.png", "subject_*.png"):
-            for old_plot in destination.glob(pattern):
-                old_plot.unlink()
-        analyses, peak_tables, summary_tables = {}, [], []
-        for view, waves in views.items():
-            analyses[view] = compare_components(waves, times, roi, names)
-            _, peaks, summary, maps = analyses[view]
-            peak_tables.append(peaks.assign(view=view))
-            summary_tables.append(summary.assign(view=view))
-            print(f"  {transition}, {view}: кандидатов {len(summary)}", flush=True)
-            plot_topographies(maps, peaks, info, names, center, transition, view, destination)
-        pd.concat(peak_tables, ignore_index=True).to_csv(destination / "individual_peaks.csv", index=False)
-        pd.concat(summary_tables, ignore_index=True).to_csv(destination / "component_summary.csv", index=False)
-        np.savez_compressed(destination / "waveforms.npz", times_ms=times,
-                            channels=np.array(info["ch_names"]), subjects=np.array(names), **views)
-        plot_waveforms(views, analyses, times, roi, names, center, transition, destination)
+    transition = transition_mode()
+    destination = folder if transition == "both" else folder / transition
+    destination.mkdir(exist_ok=True)
+    views, selection = balanced_views(subjects, transition, DIRECTIONS, CONTRASTS)
+    pd.DataFrame(selection).to_csv(destination / "conditions.csv", index=False)
+    excluded = [row for row in selection if row["view"] == "all" and not row["included"]]
+    if excluded:
+        print(f"  {transition}: исключено общих условий {len(excluded)}; см. conditions.csv", flush=True)
+    if not views:
+        raise ValueError(f"{transition}: нет общих цветовых условий у выбранных записей")
+    for pattern in ("topography_*.png", "subject_*.png"):
+        for old_plot in destination.glob(pattern):
+            old_plot.unlink()
+    analyses, peak_tables, summary_tables = {}, [], []
+    for view, waves in views.items():
+        analyses[view] = compare_components(waves, times, roi, names)
+        _, peaks, summary, maps = analyses[view]
+        peak_tables.append(peaks.assign(view=view))
+        summary_tables.append(summary.assign(view=view))
+        print(f"  {transition}, {view}: кандидатов {len(summary)}", flush=True)
+        plot_topographies(maps, peaks, info, names, center, transition, view, destination)
+    pd.concat(peak_tables, ignore_index=True).to_csv(destination / "individual_peaks.csv", index=False)
+    pd.concat(summary_tables, ignore_index=True).to_csv(destination / "component_summary.csv", index=False)
+    np.savez_compressed(destination / "waveforms.npz", times_ms=times,
+                        channels=np.array(info["ch_names"]), subjects=np.array(names), **views)
+    plot_waveforms(views, analyses, times, roi, names, center, transition, destination)
     print(f"Результаты: {folder}", flush=True)
 
 

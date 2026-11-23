@@ -5,6 +5,7 @@ import pandas as pd
 from scipy.ndimage import uniform_filter1d
 from scipy.signal import find_peaks
 
+from analysis_scope import selected_transitions
 from vep_components import settings as cfg
 
 
@@ -32,7 +33,21 @@ def cell_averages(data, labels):
 def balanced_views(subjects, transition, directions, contrasts):
     """Одинаковые условия у всех людей; равные веса условий и людей."""
     expected = {(transition, d, c) for d in directions for c in contrasts}
-    common = expected.intersection(*(set(s["cells"]) for s in subjects))
+    subject_cells = [subject["cells"] for subject in subjects]
+    if transition == "both":
+        transitions = selected_transitions(transition)
+        subject_cells = []
+        for subject in subjects:
+            pooled = {}
+            for key in expected:
+                source_keys = [(mode, *key[1:]) for mode in transitions
+                               if (mode, *key[1:]) in subject["cells"]]
+                if source_keys:
+                    pooled[key] = np.average([subject["cells"][source] for source in source_keys],
+                                             weights=[subject["counts"][source] for source in source_keys],
+                                             axis=0)
+            subject_cells.append(pooled)
+    common = expected.intersection(*(set(cells) for cells in subject_cells))
     views, selection = {}, []
     for direction in ("all", *directions):
         wanted = {key for key in expected if direction == "all" or key[1] == direction}
@@ -43,7 +58,7 @@ def balanced_views(subjects, transition, directions, contrasts):
                               "included": key in common})
         if keys:
             views[direction] = np.stack([
-                np.mean([s["cells"][key] for key in keys], axis=0) for s in subjects
+                np.mean([cells[key] for key in keys], axis=0) for cells in subject_cells
             ])
     return views, selection
 

@@ -18,20 +18,33 @@ from vep_components import settings as cfg
 from vep_components.analysis import balanced_views, cell_averages, compare_components, transition_labels
 from vep_components.main import prepare_channels, analyze_center, json_path
 from analysis_scope import result_directory
+import config
 
 
 class AnalysisTests(unittest.TestCase):
     def test_settings_manifest_serializes_windows_and_local_paths(self):
         info = mne.create_info(["O1", "Oz", "O2", "Pz"], 250., "eeg")
-        subject = dict(name="recording", counts={}, n_unlabeled=0, n_epochs=10)
+        times = np.arange(-200., 802., 2.)
+        test = ("to_test", config.DIRECTIONS[0], config.CONTRASTS[0])
+        reference = ("to_reference", *test[1:])
+        subject = dict(name="recording", cells={test: np.ones((4, times.size)),
+                                                 reference: np.zeros((4, times.size))},
+                       counts={test: 3, reference: 7}, n_unlabeled=0, n_epochs=10)
         windows_path = PureWindowsPath("C:/Users/Lenovo/Результаты")
         with tempfile.TemporaryDirectory() as tmp:
             with patch("vep_components.main.load_subject", return_value=subject), \
-                    patch("vep_components.main.prepare_channels", return_value=(info, np.arange(3), [0, 1, 2])), \
-                    patch("vep_components.main.selected_transitions", return_value=()), \
+                    patch("vep_components.main.prepare_channels", return_value=(info, times, [0, 1, 2])), \
+                    patch("vep_components.main.plot_topographies"), \
+                    patch("vep_components.main.plot_waveforms"), \
+                    patch.object(config, "EPOCH_TRANSITION", "both"), \
                     patch.object(cfg, "RESULTS_DIR", windows_path):
                 analyze_center(0, ["recording"], Path(tmp))
-            manifest = json.loads((result_directory(tmp, 0) / "settings.json").read_text(encoding="utf-8"))
+                folder = result_directory(tmp, 0)
+                manifest = json.loads((folder / "settings.json").read_text(encoding="utf-8"))
+                with np.load(folder / "waveforms.npz") as waveforms:
+                    np.testing.assert_allclose(waveforms["all"], 0.3)
+                self.assertFalse((folder / "to_test").exists())
+                self.assertFalse((folder / "to_reference").exists())
         self.assertEqual(manifest["settings"]["RESULTS_DIR"], str(windows_path))
         self.assertEqual(manifest["retained_epochs"], {"recording": 10})
         self.assertIsInstance(manifest["settings"]["SMOOTH_MS"], (int, float))
@@ -60,6 +73,21 @@ class AnalysisTests(unittest.TestCase):
         views, selection = balanced_views(subjects, "to_test", ["+a"], [3, 6, 9])
         np.testing.assert_allclose(views["all"].ravel(), [5, 5])
         self.assertFalse(next(row for row in selection if row["nominal_dE"] == 9)["included"])
+
+    def test_both_pools_epochs_before_balancing_common_conditions(self):
+        test = ("to_test", "+a", 3)
+        reference = ("to_reference", "+a", 3)
+        other = ("to_test", "+a", 6)
+        subjects = [
+            dict(zip(("cells", "counts"), cell_averages(
+                np.array([1, 1, 1, 9, 10])[:, None, None],
+                [test, test, test, reference, other]))),
+            dict(zip(("cells", "counts"), cell_averages(
+                np.array([4, 8])[:, None, None], [reference, other]))),
+        ]
+        views, selection = balanced_views(subjects, "both", ["+a"], [3, 6])
+        np.testing.assert_allclose(views["all"].ravel(), [6.5, 6])
+        self.assertTrue(all(row["included"] for row in selection))
 
     def test_flat_subject_has_no_peak_and_topography_excludes_self(self):
         times = np.arange(-200., 802., 2.)

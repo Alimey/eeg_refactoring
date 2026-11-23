@@ -10,7 +10,11 @@ from vep_components import settings as cfg
 
 
 VIEW_TITLES = {"all": "Все направления", "+a": "+a′", "-a": "−a′", "+b": "+b′", "-b": "−b′"}
-TRANSITION_TITLES = {"to_test": "центр → стимул", "to_reference": "стимул → центр"}
+TRANSITION_TITLES = {
+    "both": "центр ↔ стимул",
+    "to_test": "центр → стимул",
+    "to_reference": "стимул → центр",
+}
 
 
 def plot_waveforms(views, analyses, times, roi_indices, names, center, transition, folder):
