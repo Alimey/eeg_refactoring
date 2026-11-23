@@ -56,7 +56,7 @@ python p300_analysis/experiments/stress_analysis/main.py
 ```
 
 Испытуемые, режим переходов, `FIELD` (`neg_amp` или `amp`) и варианты ΔE —
-в `settings.py` или личном `settings_local.py` рядом с ним.
+в `settings.py`.
 Моргания здесь дополнительно не удаляются: подготовка EEG та же, что в основном анализе.
 
 Можно использовать уже готовую таблицу `color_distance`, не читая BDF:

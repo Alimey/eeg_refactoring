@@ -60,8 +60,7 @@ python p300_analysis/experiments/alpha_phase/main.py analyze --center 1 \
 включайте одну запись на человека в пределах центра. По умолчанию режим
 переходов наследуется из `config.EPOCH_TRANSITION`. Можно явно задать
 `--transition both`, `--transition to_test` или `--transition to_reference`.
-Параметры эксперимента заданы в `settings.py`. Для личных настроек можно
-создать рядом `settings_local.py` и указать там только изменённые значения.
+Параметры эксперимента задаются в `settings.py`.
 
 ## Расчёт и интерпретация
 

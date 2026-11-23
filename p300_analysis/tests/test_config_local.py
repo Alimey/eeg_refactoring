@@ -1,4 +1,4 @@
-"""Личные настройки config_local.py / settings_local.py переопределяют общие."""
+"""Личные настройки config_local.py переопределяют общие."""
 
 import contextlib
 import importlib.util
@@ -37,10 +37,6 @@ class LocalSettingsTests(unittest.TestCase):
             self.assertEqual({k: v for k, v in local.SUBJECT_COMPONENTS.items() if k != (9, 9)},
                              plain.SUBJECT_COMPONENTS)
             self.assertEqual(local.CONTRASTS, plain.CONTRASTS)
-
-    def test_every_settings_file_supports_local_override(self):
-        for path in sorted((ROOT / "experiments").glob("*/settings.py")):
-            self.assertIn('with_name("settings_local.py")', path.read_text(encoding="utf-8"), path)
 
 
 if __name__ == "__main__":

@@ -50,7 +50,7 @@
 python p300_analysis/experiments/stress_time_analysis/main.py
 ```
 
-В `settings.py` / `settings_local.py`: испытуемые, режим, `FIELD` (`neg_amp`
+В `settings.py`: испытуемые, режим, `FIELD` (`neg_amp`
 для −N145 или `amp` для P100), сетка N, число повторов и seed.
 По умолчанию N=20…200 с шагом 20, 100 повторов. BDF читается один раз на запись.
 Для нового STRESS от N нужны исходные BDF: готовая таблица общего STRESS

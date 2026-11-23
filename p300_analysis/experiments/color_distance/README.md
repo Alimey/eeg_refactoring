@@ -21,8 +21,7 @@ python p300_analysis/experiments/color_distance/main.py --from-table
 ```
 
 Испытуемые (по умолчанию 11 записей обоих центров с ручной компонентой),
-режим переходов, пик (`FIELD = "amp"` — P100) — в `settings.py`
-или `settings_local.py`.
+режим переходов, пик (`FIELD = "amp"` — P100) — в `settings.py`.
 
 ## Результаты
 

@@ -52,7 +52,7 @@ trust_coefficient = среднее kᵢ
 
 ## Запуск
 
-Из корня репозитория, для испытуемых из `settings.py` / `settings_local.py`
+Из корня репозитория, для испытуемых из `settings.py`
 (`SUBJECTS = None` использует `config.SUBJECTS`):
 
 ```bash

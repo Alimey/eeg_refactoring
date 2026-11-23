@@ -16,8 +16,3 @@ DE_COLUMNS = {
 }
 DIRECTION_COLORS = {"+a": "#C0392B", "-a": "#2E8B57", "+b": "#C99A06", "-b": "#2E6FBA"}
 CENTER_MARKERS = {0: "o", 1: "s"}
-
-_LOCAL = Path(__file__).with_name("settings_local.py")
-if _LOCAL.is_file():
-    exec(compile(_LOCAL.read_text(encoding="utf-8"), str(_LOCAL), "exec"))
-    print(f"Локальные настройки: {_LOCAL}", flush=True)

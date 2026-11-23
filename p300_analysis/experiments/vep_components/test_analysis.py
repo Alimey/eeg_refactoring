@@ -33,7 +33,6 @@ class AnalysisTests(unittest.TestCase):
                 analyze_center(0, ["recording"], Path(tmp))
             manifest = json.loads((result_directory(tmp, 0) / "settings.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["settings"]["RESULTS_DIR"], str(windows_path))
-        self.assertIsInstance(manifest["settings"]["_LOCAL"], str)
         self.assertEqual(manifest["retained_epochs"], {"recording": 10})
         self.assertIsInstance(manifest["settings"]["SMOOTH_MS"], (int, float))
         with self.assertRaises(TypeError):

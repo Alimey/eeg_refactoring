@@ -7,16 +7,21 @@
 папки эксперимента. В общей `p300_analysis/results/` — только основной анализ. Запуск — из корня
 репозитория, например `python p300_analysis/experiments/vep_components/main.py --center 0`.
 
-Настройки каждого исследования — в его `settings.py`. Там же быстро задаются
-испытуемые и режим переходов только для этого исследования:
+Перед первым запуском исследований выполните из `p300_analysis`:
+
+```bash
+python experiments/setup_settings.py
+```
+
+Команда создаёт `settings.py` из `settings.example.py` для каждого
+исследования и сохраняет уже существующие файлы. Git игнорирует рабочие
+`settings.py`. Перенесите свои прежние переопределения в соответствующий
+`settings.py` и редактируйте его для настройки испытуемых и режима переходов:
 
 ```python
 SUBJECTS = [(0, 0), (0, 3)]     # None — как в config.SUBJECTS
 EPOCH_TRANSITION = "to_test"    # None — как в config.EPOCH_TRANSITION
 ```
-
-Личные значения, которые не должны попадать в Git, кладите в
-`settings_local.py` рядом с `settings.py` (пример — `settings_local.example.py`).
 
 Остальные общие параметры — компоненты xDAWN, окна пиков, нормировка —
 берутся из `config.py` основного анализа. В `sync_quality_analysis` режима
