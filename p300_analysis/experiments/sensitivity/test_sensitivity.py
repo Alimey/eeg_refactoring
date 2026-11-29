@@ -1,5 +1,8 @@
 import math
+from pathlib import Path
+from types import SimpleNamespace
 import unittest
+from unittest.mock import call, patch
 
 import numpy as np
 import pandas as pd
@@ -11,6 +14,19 @@ from sensitivity.analysis import (
 
 
 class SensitivityTests(unittest.TestCase):
+    def test_center_continues_after_a_recording_fails(self):
+        cfg = SimpleNamespace(CENTER=1, RECORDING=None)
+        output = Path("results")
+        with (
+            patch.object(main, "analyze_recording", side_effect=[None, FileNotFoundError("rec.bdf"), None]) as run,
+            patch("builtins.print") as report,
+        ):
+            status = main.analyze_center(cfg, ["first", "missing", "last"], output)
+
+        self.assertEqual(status, 1)
+        self.assertEqual(run.call_args_list, [call(cfg, name, output) for name in ("first", "missing", "last")])
+        report.assert_any_call("Центр 1. Обработано записей: 2 из 3", flush=True)
+
     def test_both_transitions_inherit_the_test_block(self):
         records = [
             dict(type="Reference", X=28, Y_tri=30, Z=32),
