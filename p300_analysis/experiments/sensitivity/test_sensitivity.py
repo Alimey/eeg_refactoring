@@ -1,68 +1,81 @@
+import math
 import unittest
 
 import numpy as np
 import pandas as pd
 
-from p300_analysis.experiments.sensitivity import main  # Добавляет пути к модулям проекта.
-from sensitivity.analysis import SAMPLE_COLUMNS, compare_conditions, epoch_variants, snr_samples
+from p300_analysis.experiments.sensitivity import main
+from sensitivity.analysis import (
+    SAMPLE_COLUMNS, compare_conditions, epoch_blocks, presentation_blocks, snr_samples,
+)
 
 
 class SensitivityTests(unittest.TestCase):
-    def test_actual_contrast_uses_reference_from_each_transition(self):
+    def test_both_transitions_inherit_the_test_block(self):
         records = [
-            dict(X=28, Y_tri=30, Z=32),
-            dict(X=30, Y_tri=30, Z=32),
-            dict(X=28, Y_tri=27, Z=32),
+            dict(type="Reference", X=28, Y_tri=30, Z=32),
+            dict(type="Test", X=30, Y_tri=30, Z=32, block=0, epoch=7),
+            dict(type="Reference", X=28, Y_tri=27, Z=32, block=0, epoch=8),
+            dict(type="Test", X=30, Y_tri=30, Z=32, block=0, epoch=8),
         ]
         metadata = pd.DataFrame({
-            "direction": ["+a", "+a"],
-            "dE": [3, 3],
-            "transition": ["to_test", "to_reference"],
-            "test_json_index": [1, 1],
-        }, index=[7, 11])
-        variants = epoch_variants(metadata, records)
-        self.assertEqual(variants.index.tolist(), [0, 1])
-        self.assertEqual(variants.nominal_dE.tolist(), [3, 3])
-        self.assertEqual(variants.actual_dE.nunique(), 2)
-
-    def test_snr_is_computed_after_averaging_and_excludes_onset_from_noise(self):
-        times = np.array([-.2, -.1, 0, .1, .2])
-        signals = np.array([[1, -1, 100, 2, 0], [1, -1, 100, 4, 0], [1, -1, 100, 5, 0]])
-        variants = pd.DataFrame({
             "direction": ["+a"] * 3,
-            "nominal_dE": [3] * 3,
-            "actual_dE": [3.1, 3.1, 3.2],
-        })
-        samples = snr_samples(signals, times, variants, (.08, .12))
-        self.assertEqual(samples.n_epochs.tolist(), [2, 1])
-        self.assertEqual(samples.snr_linear.tolist(), [9, 25])
+            "dE": [3] * 3,
+            "transition": ["to_test", "to_reference", "to_test"],
+            "test_json_index": [1, 1, 3],
+        }, index=[7, 11, 12])
+        blocks = epoch_blocks(metadata, records)
+        self.assertEqual(blocks.index.tolist(), [0, 1, 2])
+        self.assertEqual(blocks.protocol_block.tolist(), [7, 7, 8])
+        self.assertEqual(blocks.block_start_json_index.tolist(), [1, 1, 3])
+        self.assertEqual(blocks.actual_dE.nunique(), 2)
 
-    def test_missing_variants_and_holm_correction(self):
+    def test_old_journal_uses_runs_and_pauses(self):
+        a = dict(type="Test", direction="+a", dE=3)
+        b = dict(type="Test", direction="+a", dE=6)
+        records = [a, a, b, a, {"type": "input_start"}, {"type": "input_end"}, a]
+        self.assertEqual(presentation_blocks(records),
+                         {0: (None, 0), 1: (None, 0), 2: (None, 2), 3: (None, 3), 6: (None, 6)})
+
+    def test_snr_uses_fixed_count_and_excludes_onset_from_noise(self):
+        times = np.array([-.2, -.1, 0, .1, .2])
+        signals = np.array([[1, -1, 100, 2, 0], [1, -1, 100, 4, 0]] +
+                           [[1, -1, 100, 5, 0]] * 4)
+        blocks = pd.DataFrame({
+            "direction": ["+a"] * 6,
+            "nominal_dE": [3] * 6,
+            "actual_dE": [3.1] * 6,
+            "protocol_block": [1, 1, 2, 2, 2, 3],
+            "block_start_json_index": [1, 1, 5, 5, 5, 11],
+        })
+        samples = snr_samples(signals, times, blocks, (.08, .12), 2, 123)
+        self.assertEqual(samples.n_available_epochs.tolist(), [2, 3, 1])
+        self.assertEqual(samples.n_epochs.tolist(), [2, 2, 0])
+        self.assertEqual(samples.snr_linear.iloc[:2].tolist(), [9, 25])
+        self.assertTrue(np.isnan(samples.snr_linear.iloc[2]))
+
+    def test_exact_permutations_holm_and_heatmap_sign(self):
         samples = pd.DataFrame([
-            (direction, nominal, nominal + index / 10, 5, value)
-            for direction, nominal, values in [
-                ("+a", 3, [1, 1.1, .9, 1.2]),
-                ("+a", 6, [20, 20.1, 19.9, 20.2]),
-                ("+a", 9, [5]),
-                ("-a", 3, [1, 1]),
-                ("-a", 6, [1, 1]),
-            ]
+            ("+a", nominal, index, nominal * 100 + index, nominal, 12, 10, value)
+            for nominal, values in [(3, range(1, 9)), (6, range(20, 28)), (9, [5])]
             for index, value in enumerate(values)
         ], columns=SAMPLE_COLUMNS)
-        conditions, pairs = compare_conditions(samples, .05)
+        conditions, pairs = compare_conditions(samples, .05, 123)
         self.assertEqual(len(conditions), 20)
         self.assertEqual(len(pairs), 40)
-        self.assertAlmostEqual(conditions.iloc[0].mean_snr_linear, 1.05)
         self.assertEqual(pairs.p_raw.count(), 1)
         self.assertEqual(pairs.iloc[0].status, "significant")
+        self.assertAlmostEqual(pairs.iloc[0].p_raw, 2 / math.comb(16, 8))
         self.assertAlmostEqual(pairs.iloc[0].p_holm, 40 * pairs.iloc[0].p_raw)
-        self.assertEqual(pairs.iloc[1].status, "insufficient_variants")
-        self.assertEqual(pairs[pairs.direction == "-a"].iloc[0].status, "undefined_test")
-        fig = main.plot_heatmap(conditions, pairs, 0, "test", "to_test", .05)
+        self.assertEqual(pairs.iloc[1].status, "insufficient_blocks")
+        fig = main.plot_heatmap(conditions, pairs, 0, "test", "to_test", .05, 10)
         try:
-            self.assertEqual(len(fig.axes), 4)
-            self.assertEqual(fig.axes[0].images[0].get_array()[0, 1], 3)
-            self.assertEqual(fig.axes[0].images[0].get_array()[1, 0], 3)
+            axis = fig.axes[0]
+            values = axis.images[0].get_array()
+            self.assertEqual(values[0, 1], -19)
+            self.assertEqual(values[1, 0], 19)
+            self.assertTrue(values.mask[0, 2])
+            self.assertIn("-19*", [label.get_text() for label in axis.texts])
         finally:
             main.plt.close(fig)
 
