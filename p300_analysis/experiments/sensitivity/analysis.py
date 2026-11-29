@@ -160,11 +160,16 @@ def compare_conditions(samples, alpha, seed):
                          p_raw=p, status="insufficient_blocks"))
 
     comparisons = pd.DataFrame(rows)
-    # Семейство включает все запланированные пары, в том числе недоступные.
-    ordered = comparisons.p_raw.dropna().sort_values()
-    adjusted = np.maximum.accumulate(ordered.to_numpy() * (len(comparisons) - np.arange(len(ordered))))
-    comparisons["p_holm"] = pd.Series(adjusted.clip(0, 1), index=ordered.index)
+    comparisons["p_holm"] = holm_adjust(comparisons.p_raw)
     tested = comparisons.p_holm.notna()
     comparisons.loc[tested, "status"] = "not_significant"
     comparisons.loc[tested & (comparisons.p_holm < alpha), "status"] = "significant"
     return conditions.reset_index(), comparisons
+
+
+def holm_adjust(p_values):
+    """Поправка Холма для всей семьи запланированных сравнений."""
+    ordered = p_values.dropna().sort_values()
+    multipliers = len(p_values) - np.arange(len(ordered))
+    adjusted = np.maximum.accumulate(ordered.to_numpy() * multipliers)
+    return pd.Series(adjusted.clip(0, 1), index=ordered.index).reindex(p_values.index)

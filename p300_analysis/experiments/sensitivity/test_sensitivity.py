@@ -1,5 +1,6 @@
 import math
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import call, patch
@@ -11,21 +12,62 @@ from p300_analysis.experiments.sensitivity import main
 from sensitivity.analysis import (
     SAMPLE_COLUMNS, compare_conditions, epoch_blocks, presentation_blocks, snr_samples,
 )
+from sensitivity.group import adjacent_comparisons, group_curve, participant_snr
 
 
 class SensitivityTests(unittest.TestCase):
     def test_center_continues_after_a_recording_fails(self):
         cfg = SimpleNamespace(CENTER=1, RECORDING=None)
         output = Path("results")
+        first, last = object(), object()
         with (
-            patch.object(main, "analyze_recording", side_effect=[None, FileNotFoundError("rec.bdf"), None]) as run,
+            patch.object(main, "analyze_recording", side_effect=[first, FileNotFoundError("rec.bdf"), last]) as run,
+            patch.object(main, "save_group") as save_group,
             patch("builtins.print") as report,
         ):
             status = main.analyze_center(cfg, ["first", "missing", "last"], output)
 
         self.assertEqual(status, 1)
         self.assertEqual(run.call_args_list, [call(cfg, name, output) for name in ("first", "missing", "last")])
+        save_group.assert_called_once_with(cfg, {"first": first, "last": last}, output)
         report.assert_any_call("Центр 1. Обработано записей: 2 из 3", flush=True)
+
+    def test_group_averages_recordings_per_person_and_pairs_only_complete_people(self):
+        def summary(snr_3, snr_6):
+            return pd.DataFrame({"direction": ["+a", "+a"], "nominal_dE": [3, 6],
+                                 "mean_actual_dE": [2.8, 4.4], "mean_snr_linear": [snr_3, snr_6]})
+
+        recordings = {"first": summary(2, 6), "repeat": summary(4, 10),
+                      "second": summary(5, 9), "third": summary(10, np.nan)}
+        ids = {"first": "participant_a", "repeat": "participant_a"}
+        participants = participant_snr(recordings, ids)
+        curve = group_curve(participants)
+        comparisons = adjacent_comparisons(participants, .05, 123)
+        self.assertEqual(curve.iloc[0].n_participants, 3)
+        self.assertAlmostEqual(curve.iloc[0].mean_snr_linear, (3 + 5 + 10) / 3)
+        self.assertAlmostEqual(curve.iloc[0].sd_snr_linear, np.std([3, 5, 10], ddof=1))
+        self.assertEqual(len(comparisons), 16)
+        self.assertEqual(comparisons.iloc[0].n_participants, 2)
+        self.assertEqual(comparisons.iloc[0].mean_snr_difference, 4.5)
+        self.assertEqual(comparisons.iloc[0].p_raw, .5)
+        self.assertEqual(comparisons.iloc[1].status, "insufficient_participants")
+
+        cfg = SimpleNamespace(CENTER=0, EPOCH_TRANSITION="to_test", ALPHA=.05, PARTICIPANT_IDS=ids)
+        with TemporaryDirectory() as temp:
+            main.save_group(cfg, recordings, Path(temp))
+            folder = Path(temp) / "center_0" / "to_test" / "group"
+            self.assertTrue((folder / "group_snr_by_contrast.png").is_file())
+            self.assertTrue((folder / "group_adjacent_heatmap.png").is_file())
+
+    def test_group_sign_flips_and_holm_include_all_planned_comparisons(self):
+        participants = pd.DataFrame([
+            (person, "+a", level, person + snr)
+            for person in range(10) for level, snr in [(3, 1), (6, 4)]
+        ], columns=["participant", "direction", "nominal_dE", "snr_linear"])
+        result = adjacent_comparisons(participants, .05, 123).iloc[0]
+        self.assertEqual(result.p_raw, 2 / 2**10)
+        self.assertEqual(result.p_holm, 16 * result.p_raw)
+        self.assertEqual(result.status, "significant")
 
     def test_both_transitions_inherit_the_test_block(self):
         records = [

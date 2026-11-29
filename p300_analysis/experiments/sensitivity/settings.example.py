@@ -1,8 +1,10 @@
 """Скопируйте этот файл в settings.py и выберите центр и записи."""
 
 CENTER = 0
-# None — все записи центра из DATA_FOLDERS_DICT; строка — одна запись.
-RECORDING = "2026_10_26"
+# None — все записи центра из DATA_FOLDERS_DICT и групповые графики.
+RECORDING = None
+# Укажите одинаковый идентификатор для всех записей одного человека.
+PARTICIPANT_IDS = {}
 
 # "to_test", "to_reference" или "both".
 EPOCH_TRANSITION = "to_test"

@@ -1,4 +1,4 @@
-"""Чувствительность: сравнение SNR между контрастами одного участника."""
+"""Чувствительность: сравнение SNR между контрастами в записи и по центру."""
 
 import argparse
 import json
@@ -21,6 +21,8 @@ from data_loading import person_process
 from sensitivity.analysis import (
     DEFAULT_BLOCK_EPOCHS, DEFAULT_SEED, compare_conditions, epoch_blocks, snr_samples,
 )
+from sensitivity.group import adjacent_comparisons, group_curve, participant_snr
+from sensitivity.group_plotting import plot_group_curve, plot_group_heatmap
 from sensitivity.plotting import plot_heatmap, plt
 
 
@@ -59,20 +61,44 @@ def analyze_recording(cfg, recording, output_root):
           f"({n_epochs} эпох на блок)")
     print(f"Вычислено сравнений: {comparisons.p_raw.count()} из {len(comparisons)}")
     print(f"Результаты сохранены в {folder}")
+    return conditions
+
+
+def save_group(cfg, recording_summaries, output_root):
+    mode = transition_mode(cfg.EPOCH_TRANSITION)
+    title = TRANSITION_TITLES[mode]
+    participants = participant_snr(recording_summaries, getattr(cfg, "PARTICIPANT_IDS", {}))
+    curve = group_curve(participants)
+    comparisons = adjacent_comparisons(participants, cfg.ALPHA, getattr(cfg, "SEED", DEFAULT_SEED))
+
+    folder = output_root / f"center_{cfg.CENTER}" / mode / "group"
+    folder.mkdir(parents=True, exist_ok=True)
+    participants.to_csv(folder / "participant_snr.csv", index=False)
+    curve.to_csv(folder / "group_snr_by_contrast.csv", index=False)
+    comparisons.to_csv(folder / "group_adjacent_comparisons.csv", index=False)
+    for filename, fig in (
+        ("group_snr_by_contrast.png", plot_group_curve(curve, cfg.CENTER, title)),
+        ("group_adjacent_heatmap.png", plot_group_heatmap(comparisons, cfg.CENTER, title, cfg.ALPHA)),
+    ):
+        try:
+            fig.savefig(folder / filename, dpi=180)
+        finally:
+            plt.close(fig)
+    print(f"Групповые результаты для {participants.participant.nunique()} участников сохранены в {folder}")
 
 
 def analyze_center(cfg, recordings, output_root):
-    completed = 0
+    summaries = {}
     for recording in recordings:
         print(f"\nЧувствительность · центр {cfg.CENTER} · {recording}", flush=True)
         try:
-            analyze_recording(cfg, recording, output_root)
+            summaries[recording] = analyze_recording(cfg, recording, output_root)
         except (OSError, ValueError, RuntimeError) as error:
             print(f"Ошибка в записи {recording}: {error}", file=sys.stderr, flush=True)
-        else:
-            completed += 1
-    print(f"Центр {cfg.CENTER}. Обработано записей: {completed} из {len(recordings)}", flush=True)
-    return int(completed != len(recordings))
+    print(f"Центр {cfg.CENTER}. Обработано записей: {len(summaries)} из {len(recordings)}", flush=True)
+    if summaries:
+        save_group(cfg, summaries, output_root)
+    return int(len(summaries) != len(recordings))
 
 
 def main():
