@@ -25,12 +25,13 @@ COLUMNS = {
 }
 
 
-def plot_stress(individual, summary, path, dpi):
+def plot_stress(individual, summary, path, dpi, *, title, subtitle):
     peaks = summary["peak"].tolist()
     first = individual[individual.peak == peaks[0]]
     positions = range(len(first))
     labels = [f"{center} / {recording}" for center, recording in zip(first.center, first.recording)]
-    fig, axes = plt.subplots(1, len(peaks), sharey=True, figsize=(10, 1.9 + 0.36 * len(first)))
+    fig, axes = plt.subplots(1, len(peaks), sharey=True, figsize=(10, 2.55 + 0.36 * len(first)))
+    fig.suptitle(f"{title}\n{subtitle}")
     for ax, peak, mean in zip(axes, peaks, summary.mean_stress):
         rows = individual[individual.peak == peak]
         valid = rows.stress.notna()
@@ -72,12 +73,13 @@ def save_report(folder, kind, scope, mode, individual, pairs, dpi, seed=None):
     individual.to_csv(folder / "individual_stress.csv", index=False)
     summary.to_csv(folder / "summary.csv", index=False)
     pairs.to_csv(folder / "amplitude_pairs.csv", index=False)
-    plot_stress(individual, summary, folder / "stress.png", dpi)
+    title = TITLES[kind]
+    group = "Все центры" if scope == "all_centers" else f"Центр {scope}"
+    subtitle = f"{group} · {TRANSITION_TITLES[mode]}"
+    plot_stress(individual, summary, folder / "stress.png", dpi, title=title, subtitle=subtitle)
 
     shown = individual[[column for column in COLUMNS if column in individual]]
     shown = shown.assign(stress_status=shown.stress_status.map(STATUSES))
-    title = TITLES[kind]
-    group = "Все центры" if scope == "all_centers" else f"Центр {scope}"
     details = (f"Начальное значение разбиения — {seed}." if seed is not None
                else "Эталон каждого участника — средние амплитуды остальных участников.")
     report = f"""<!doctype html>
@@ -99,7 +101,7 @@ a {{ color: #17607a; }}
 </style>
 <main>
 <h1>{title}</h1>
-<p>{group} · {TRANSITION_TITLES[mode]}. {details}</p>
+<p>{subtitle}. {details}</p>
 <section><h2>Среднее по участникам</h2>
 {html_table(summary.drop(columns="scope"))}</section>
 <section><h2>По участникам</h2>
