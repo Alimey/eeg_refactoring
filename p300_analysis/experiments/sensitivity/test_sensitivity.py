@@ -9,7 +9,7 @@ import pandas as pd
 
 from p300_analysis.experiments.sensitivity import main
 from sensitivity.analysis import (
-    amplitude_snr, epoch_conditions, power_snr, snr_windows,
+    DEFAULT_COMPONENT_WINDOWS, amplitude_snr, epoch_conditions, power_snr, snr_windows,
 )
 from sensitivity.group import adjacent_comparisons, group_curve, participant_snr, recording_erps
 
@@ -32,11 +32,14 @@ class SensitivityTests(unittest.TestCase):
         report.assert_any_call("Центр 1. Обработано записей: 2 из 3", flush=True)
 
     def test_group_averages_recordings_per_person_and_pairs_only_complete_people(self):
-        times = np.array([-.2, -.1, 0, .1, .2])
-        window = (.08, .12)
+        times = np.arange(-4, 7) / 20
+        windows = {"P100": (.08, .12), "N145": (.12, .19)}
 
         def waveforms(amplitudes, repeats):
-            signals = np.array([[1, -1, 0, amp, 0] for amp in amplitudes for _ in range(repeats)])
+            signals = np.array([
+                [1, -1, 1, -1, 0, 0, amp, -amp, 0, 0, 0]
+                for amp in amplitudes for _ in range(repeats)
+            ])
             epochs = pd.DataFrame({"direction": "+a", "nominal_dE": np.repeat([3, 6][:len(amplitudes)], repeats),
                                    "actual_dE": np.repeat([2.8, 4.4][:len(amplitudes)], repeats)})
             return times, recording_erps(signals, epochs)
@@ -44,12 +47,14 @@ class SensitivityTests(unittest.TestCase):
         recordings = {"first": waveforms([2, 6], 1), "repeat": waveforms([-2, 10], 3),
                       "second": waveforms([2, 3], 1), "third": waveforms([3], 1)}
         ids = {"first": "participant_a", "repeat": "participant_a"}
-        participants = participant_snr(recordings, ids, window, window)
-        pooled = participants[participants.participant == "participant_a"]
+        participants = participant_snr(recordings, ids, windows)
+        self.assertEqual(set(participants.component), {"P100", "N145"})
+        p100 = participants[participants.component == "P100"]
+        pooled = p100[p100.participant == "participant_a"]
         self.assertEqual(pooled.n_epochs.tolist(), [4, 4])
         self.assertEqual(pooled.snr_linear.tolist(), [1, 81])
-        curve = group_curve(participants)
-        comparisons = adjacent_comparisons(participants, "snr_linear", 123)
+        curve = group_curve(p100)
+        comparisons = adjacent_comparisons(p100, "snr_linear", 123)
         self.assertEqual(curve.iloc[0].n_participants, 3)
         self.assertAlmostEqual(curve.iloc[0].mean_snr_linear, (1 + 4 + 9) / 3)
         self.assertAlmostEqual(curve.iloc[0].sd_snr_linear, np.std([1, 4, 9], ddof=1))
@@ -60,13 +65,16 @@ class SensitivityTests(unittest.TestCase):
         self.assertTrue(np.isnan(comparisons.iloc[1].p_raw))
 
         cfg = SimpleNamespace(CENTER=0, EPOCH_TRANSITION="to_test", PARTICIPANT_IDS=ids,
-                              SIGNAL_WINDOW_S=window, N145_WINDOW_S=window)
+                              P100_WINDOW_S=windows["P100"], N145_WINDOW_S=windows["N145"])
         with TemporaryDirectory() as temp:
             main.save_group(cfg, recordings, Path(temp))
             folder = Path(temp) / "center_0" / "to_test" / "group"
-            self.assertTrue((folder / "group_snr_by_contrast.png").is_file())
-            self.assertTrue((folder / "group_adjacent_heatmap.png").is_file())
-            self.assertTrue((folder / "group_adjacent_heatmap_amplitude.png").is_file())
+            for component in ("p100", "n145"):
+                self.assertTrue((folder / f"group_snr_by_contrast_{component}.png").is_file())
+                for method in ("power", "amplitude"):
+                    self.assertTrue((folder / f"group_adjacent_heatmap_{component}_{method}.png").is_file())
+            saved = pd.read_csv(folder / "group_adjacent_comparisons.csv")
+            self.assertEqual(saved.groupby(["component", "metric"]).size().tolist(), [16] * 4)
             self.assertFalse((folder.parent.parent / "first").exists())
 
     def test_group_pairwise_test_uses_exact_sign_flips(self):
@@ -91,27 +99,33 @@ class SensitivityTests(unittest.TestCase):
         self.assertEqual(conditions.index.tolist(), [0, 1])
         self.assertEqual(conditions.actual_dE.nunique(), 2)
 
-    def test_power_and_amplitude_use_distinct_numerators(self):
+    def test_power_and_amplitude_for_each_peak_use_their_own_window(self):
         times = np.arange(-200, 301) / 1000
         erp_uv = np.zeros(len(times))
         erp_uv[times < 0] = np.tile([-2, 2], 100)
         erp_uv[times == 0] = 100
+        erp_uv += 4 * np.exp(-((times - .100) / .005) ** 2)
         erp_uv -= 6 * np.exp(-((times - .145) / .008) ** 2)
         erp = erp_uv * 1e-6
-        response, noise = snr_windows(times, (.06, .21))
-        power = power_snr(erp, response, noise)
-        amplitude, latency, rms, snr = amplitude_snr(erp, times, noise, (.12, .21))
-        self.assertAlmostEqual(power, np.mean(erp_uv[response] ** 2) / 4)
-        self.assertAlmostEqual(amplitude, 6)
-        self.assertAlmostEqual(latency, 145)
-        self.assertAlmostEqual(rms, 2)
-        self.assertAlmostEqual(snr, 3)
+        for component, expected_amp, expected_latency in (("P100", 4, 100), ("N145", 6, 145)):
+            with self.subTest(component=component):
+                window = DEFAULT_COMPONENT_WINDOWS[component]
+                response, noise = snr_windows(times, window, component)
+                boundary = response[times == .120].item()
+                self.assertEqual(boundary, component == "N145")
+                power = power_snr(erp, response, noise)
+                amplitude, latency, rms, snr = amplitude_snr(erp, times, noise, component, window)
+                self.assertAlmostEqual(power, np.mean(erp_uv[response] ** 2) / 4)
+                self.assertAlmostEqual(amplitude, expected_amp)
+                self.assertAlmostEqual(latency, expected_latency)
+                self.assertAlmostEqual(rms, 2)
+                self.assertAlmostEqual(snr, expected_amp / 2)
 
     def test_amplitude_is_unavailable_without_negative_peak(self):
         times = np.arange(-200, 301) / 1000
-        _, noise = snr_windows(times, (.06, .21))
+        _, noise = snr_windows(times, (.12, .21), "N145")
         erp = np.ones(len(times)) * 1e-6
-        amplitude, latency, rms, snr = amplitude_snr(erp, times, noise, (.12, .21))
+        amplitude, latency, rms, snr = amplitude_snr(erp, times, noise, "N145", (.12, .21))
         self.assertTrue(np.isnan([amplitude, latency, snr]).all())
         self.assertAlmostEqual(rms, 1)
 

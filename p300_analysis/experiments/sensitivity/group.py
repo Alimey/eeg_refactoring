@@ -24,7 +24,7 @@ def recording_erps(signals, epochs):
     return pd.DataFrame(rows, columns=[*CONDITIONS, "n_epochs", "actual_dE", "erp_sum"])
 
 
-def participant_snr(recordings, participant_ids, signal_window, n145_window):
+def participant_snr(recordings, participant_ids, component_windows):
     """Считает SNR после усреднения всех эпох участника в условии."""
     tables = []
     for recording, (times, conditions) in recordings.items():
@@ -39,14 +39,16 @@ def participant_snr(recordings, participant_ids, signal_window, n145_window):
             raise ValueError(f"У участника {person} разные временные сетки в записях {', '.join(cell.recording)}")
         n_epochs = int(cell.n_epochs.sum())
         erp = np.stack(cell.erp_sum).sum(axis=0) / n_epochs
-        response, noise = snr_windows(times, signal_window)
-        snr = power_snr(erp, response, noise)
-        amplitude = amplitude_snr(erp, times, noise, n145_window)
         actual_dE = np.average(cell.actual_dE, weights=cell.n_epochs)
-        rows.append((person, direction, nominal, len(cell), ", ".join(cell.recording), n_epochs, actual_dE, snr, *amplitude))
+        sources = ", ".join(cell.recording)
+        for component, window in component_windows.items():
+            response, noise = snr_windows(times, window, component)
+            snr = power_snr(erp, response, noise)
+            amplitude = amplitude_snr(erp, times, noise, component, window)
+            rows.append((person, direction, nominal, component, len(cell), sources, n_epochs, actual_dE, snr, *amplitude))
     columns = [
-        "participant", *CONDITIONS, "n_recordings", "recordings", "n_epochs", "actual_dE", "snr_linear",
-        "n145_amplitude_uv", "n145_latency_ms", "noise_rms_uv", "snr_amplitude",
+        "participant", *CONDITIONS, "component", "n_recordings", "recordings", "n_epochs", "actual_dE",
+        "snr_linear", "peak_amplitude_uv", "peak_latency_ms", "noise_rms_uv", "snr_amplitude",
     ]
     return pd.DataFrame(rows, columns=columns)
 
