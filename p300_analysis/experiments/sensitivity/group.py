@@ -7,7 +7,7 @@ import pandas as pd
 from scipy.stats import permutation_test
 
 from config import CONTRASTS, DIRECTIONS
-from sensitivity.analysis import N_RESAMPLES, holm_adjust, power_snr, snr_windows
+from sensitivity.analysis import N_RESAMPLES, amplitude_snr, power_snr, snr_windows
 
 
 CONDITIONS = ["direction", "nominal_dE"]
@@ -24,7 +24,7 @@ def recording_erps(signals, epochs):
     return pd.DataFrame(rows, columns=[*CONDITIONS, "n_epochs", "actual_dE", "erp_sum"])
 
 
-def participant_snr(recordings, participant_ids, signal_window):
+def participant_snr(recordings, participant_ids, signal_window, n145_window):
     """Считает SNR после усреднения всех эпох участника в условии."""
     tables = []
     for recording, (times, conditions) in recordings.items():
@@ -39,10 +39,15 @@ def participant_snr(recordings, participant_ids, signal_window):
             raise ValueError(f"У участника {person} разные временные сетки в записях {', '.join(cell.recording)}")
         n_epochs = int(cell.n_epochs.sum())
         erp = np.stack(cell.erp_sum).sum(axis=0) / n_epochs
-        snr = power_snr(erp, *snr_windows(times, signal_window))
+        response, noise = snr_windows(times, signal_window)
+        snr = power_snr(erp, response, noise)
+        amplitude = amplitude_snr(erp, times, noise, n145_window)
         actual_dE = np.average(cell.actual_dE, weights=cell.n_epochs)
-        rows.append((person, direction, nominal, len(cell), ", ".join(cell.recording), n_epochs, actual_dE, snr))
-    columns = ["participant", *CONDITIONS, "n_recordings", "recordings", "n_epochs", "actual_dE", "snr_linear"]
+        rows.append((person, direction, nominal, len(cell), ", ".join(cell.recording), n_epochs, actual_dE, snr, *amplitude))
+    columns = [
+        "participant", *CONDITIONS, "n_recordings", "recordings", "n_epochs", "actual_dE", "snr_linear",
+        "n145_amplitude_uv", "n145_latency_ms", "noise_rms_uv", "snr_amplitude",
+    ]
     return pd.DataFrame(rows, columns=columns)
 
 
@@ -59,10 +64,10 @@ def group_curve(participants):
     return curve.reset_index()
 
 
-def adjacent_comparisons(participants, alpha, seed):
+def adjacent_comparisons(participants, metric, seed):
     """Сравнивает SNR при большем и меньшем ΔE по парным разностям."""
     grid = pd.MultiIndex.from_product([DIRECTIONS, CONTRASTS], names=CONDITIONS)
-    values = participants.pivot(index="participant", columns=CONDITIONS, values="snr_linear")
+    values = participants.pivot(index="participant", columns=CONDITIONS, values=metric)
     values = values.reindex(columns=grid)
     rng = np.random.default_rng(seed)
     rows = []
@@ -80,10 +85,4 @@ def adjacent_comparisons(participants, alpha, seed):
                          mean_snr_higher=paired[higher].mean(), mean_snr_difference=differences.mean(),
                          p_raw=p))
 
-    comparisons = pd.DataFrame(rows)
-    comparisons["p_holm"] = holm_adjust(comparisons.p_raw)
-    tested = comparisons.p_holm.notna()
-    comparisons["status"] = "insufficient_participants"
-    comparisons.loc[tested, "status"] = "not_significant"
-    comparisons.loc[tested & (comparisons.p_holm < alpha), "status"] = "significant"
-    return comparisons
+    return pd.DataFrame(rows)

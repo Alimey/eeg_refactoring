@@ -1,12 +1,15 @@
 """Групповая зависимость SNR от ΔE и хитмапа соседних контрастов."""
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import TwoSlopeNorm
 from matplotlib.patches import Patch
 
 from config import DIRECTIONS
 from sensitivity.group import ADJACENT_CONTRASTS
-from sensitivity.plotting import MISSING, plt
+MISSING = "#d3d8df"
 
 
 def plot_group_curve(curve, center, transition):
@@ -29,11 +32,11 @@ def plot_group_curve(curve, center, transition):
         if available.empty:
             axis.text(.5, .5, "Нет данных", ha="center", transform=axis.transAxes)
     fig.supxlabel("Фактическое ΔE (номинальное в скобках)")
-    fig.supylabel("Линейный SNR")
+    fig.supylabel("SNR по мощности")
     return fig
 
 
-def plot_group_heatmap(comparisons, center, transition, alpha):
+def plot_group_heatmap(comparisons, center, transition, metric_label):
     index = ["direction", "nominal_dE_lower", "nominal_dE_higher"]
     by_pair = comparisons.set_index(index)
     values = np.full((len(DIRECTIONS), len(ADJACENT_CONTRASTS)), np.nan)
@@ -41,12 +44,10 @@ def plot_group_heatmap(comparisons, center, transition, alpha):
     for i, direction in enumerate(DIRECTIONS):
         for j, (lower, higher) in enumerate(ADJACENT_CONTRASTS):
             row = by_pair.loc[(direction, lower, higher)]
-            if np.isfinite(row.p_holm):
+            if np.isfinite(row.mean_snr_difference):
                 values[i, j] = row.mean_snr_difference
-                star = " *" if row.status == "significant" else ""
-                labels[i, j] = (f"{row.mean_snr_difference:+.2f}{star}\n"
-                                f"p = {row.p_raw:.3g}\n"
-                                f"p Холма = {row.p_holm:.3g} · n = {row.n_participants}")
+                p = f"{row.p_raw:.3g}" if np.isfinite(row.p_raw) else "—"
+                labels[i, j] = f"{row.mean_snr_difference:+.2f}\np = {p} · n = {row.n_participants}"
             else:
                 labels[i, j] = f"—\nn = {row.n_participants}"
 
@@ -55,7 +56,7 @@ def plot_group_heatmap(comparisons, center, transition, alpha):
     norm = TwoSlopeNorm(vmin=-limit, vcenter=0, vmax=limit)
     cmap = plt.get_cmap("RdBu").with_extremes(bad=MISSING)
     fig, axis = plt.subplots(figsize=(10, 5.5), layout="constrained")
-    fig.suptitle(f"Соседние контрасты · центр {center}\n{transition} · парное сравнение участников")
+    fig.suptitle(f"Соседние контрасты · центр {center} · {metric_label}\n{transition}")
     image = axis.imshow(values, cmap=cmap, norm=norm, aspect="auto")
     axis.set_yticks(range(len(DIRECTIONS)), DIRECTIONS)
     axis.set_xticks(range(len(ADJACENT_CONTRASTS)),
@@ -67,6 +68,6 @@ def plot_group_heatmap(comparisons, center, transition, alpha):
         axis.text(j, i, label, ha="center", va="center", color=color, fontsize=9)
     fig.colorbar(image, ax=axis, shrink=.95, label="Средняя разность SNR (больший ΔE − меньший ΔE)")
     fig.legend(handles=[Patch(facecolor=MISSING, label="Сравнение недоступно")],
-               title=f"* p Холма < {alpha:g} · n — число участников в паре",
+               title="n — число участников с обоими контрастами",
                loc="outside lower center", frameon=False)
     return fig

@@ -1,4 +1,4 @@
-"""Чувствительность: сравнение SNR между контрастами в записи и по центру."""
+"""Чувствительность: сравнение SNR между контрастами по участникам центра."""
 
 import argparse
 import json
@@ -19,14 +19,13 @@ from blink_detection.channels import find_channels
 from config import BASE_DATA_DIR, DATA_FOLDERS_DICT, FILE_NAMES
 from data_loading import person_process
 from sensitivity.analysis import (
-    DEFAULT_BLOCK_EPOCHS, DEFAULT_SEED, compare_conditions, epoch_blocks, snr_samples,
+    DEFAULT_N145_WINDOW_S, DEFAULT_SEED, epoch_conditions,
 )
 from sensitivity.group import adjacent_comparisons, group_curve, participant_snr, recording_erps
-from sensitivity.group_plotting import plot_group_curve, plot_group_heatmap
-from sensitivity.plotting import plot_heatmap, plt
+from sensitivity.group_plotting import plot_group_curve, plot_group_heatmap, plt
 
 
-def analyze_recording(cfg, recording, output_root):
+def analyze_recording(cfg, recording):
     mode = transition_mode(cfg.EPOCH_TRANSITION)
     input_folder = BASE_DATA_DIR / f"center_{cfg.CENTER}" / recording
     with (input_folder / FILE_NAMES["timestamps"]).open(encoding="utf-8") as stream:
@@ -39,46 +38,34 @@ def analyze_recording(cfg, recording, output_root):
         raise ValueError(f"Нужны доступные EEG-каналы ROI_CHANNELS из settings.py. Найдены {channels}, "
                          f"заданы {list(cfg.ROI_CHANNELS)}.")
 
-    blocks = epoch_blocks(epochs.metadata, records)
-    n_epochs = getattr(cfg, "N_EPOCHS_PER_BLOCK", DEFAULT_BLOCK_EPOCHS)
-    seed = getattr(cfg, "SEED", DEFAULT_SEED)
+    conditions = epoch_conditions(epochs.metadata, records)
     signals = epochs.get_data(picks=channels).mean(axis=1)
-    samples = snr_samples(signals, epochs.times, blocks, cfg.SIGNAL_WINDOW_S, n_epochs, seed)
-    conditions, comparisons = compare_conditions(samples, cfg.ALPHA, seed)
-
-    folder = output_root / f"center_{cfg.CENTER}" / recording / mode / "by_block"
-    folder.mkdir(parents=True, exist_ok=True)
-    samples.to_csv(folder / "snr_by_block.csv", index=False)
-    conditions.to_csv(folder / "condition_summary.csv", index=False)
-    comparisons.to_csv(folder / "pairwise_comparisons.csv", index=False)
-    fig = plot_heatmap(conditions, comparisons, cfg.CENTER, recording,
-                       TRANSITION_TITLES[mode], cfg.ALPHA, n_epochs)
-    try:
-        fig.savefig(folder / "sensitivity_heatmap.png", dpi=180)
-    finally:
-        plt.close(fig)
-    print(f"Блоков с SNR: {samples.snr_linear.count()} из {len(samples)} "
-          f"({n_epochs} эпох на блок)")
-    print(f"Вычислено сравнений: {comparisons.p_raw.count()} из {len(comparisons)}")
-    print(f"Результаты сохранены в {folder}")
-    return epochs.times, recording_erps(signals, blocks)
+    return epochs.times, recording_erps(signals, conditions)
 
 
 def save_group(cfg, recording_waveforms, output_root):
     mode = transition_mode(cfg.EPOCH_TRANSITION)
     title = f"{TRANSITION_TITLES[mode]} · все эпохи условия"
-    participants = participant_snr(recording_waveforms, getattr(cfg, "PARTICIPANT_IDS", {}), cfg.SIGNAL_WINDOW_S)
+    participants = participant_snr(
+        recording_waveforms, getattr(cfg, "PARTICIPANT_IDS", {}), cfg.SIGNAL_WINDOW_S,
+        getattr(cfg, "N145_WINDOW_S", DEFAULT_N145_WINDOW_S),
+    )
     curve = group_curve(participants)
-    comparisons = adjacent_comparisons(participants, cfg.ALPHA, getattr(cfg, "SEED", DEFAULT_SEED))
+    seed = getattr(cfg, "SEED", DEFAULT_SEED)
+    power = adjacent_comparisons(participants, "snr_linear", seed)
+    amplitude = adjacent_comparisons(participants, "snr_amplitude", seed)
 
     folder = output_root / f"center_{cfg.CENTER}" / mode / "group"
     folder.mkdir(parents=True, exist_ok=True)
     participants.to_csv(folder / "participant_snr.csv", index=False)
     curve.to_csv(folder / "group_snr_by_contrast.csv", index=False)
-    comparisons.to_csv(folder / "group_adjacent_comparisons.csv", index=False)
+    power.to_csv(folder / "group_adjacent_comparisons.csv", index=False)
+    amplitude.to_csv(folder / "group_adjacent_comparisons_amplitude.csv", index=False)
     for filename, fig in (
         ("group_snr_by_contrast.png", plot_group_curve(curve, cfg.CENTER, title)),
-        ("group_adjacent_heatmap.png", plot_group_heatmap(comparisons, cfg.CENTER, title, cfg.ALPHA)),
+        ("group_adjacent_heatmap.png", plot_group_heatmap(power, cfg.CENTER, title, "отношение мощностей")),
+        ("group_adjacent_heatmap_amplitude.png",
+         plot_group_heatmap(amplitude, cfg.CENTER, title, "амплитуда N145 / RMS фона")),
     ):
         try:
             fig.savefig(folder / filename, dpi=180)
@@ -93,7 +80,7 @@ def analyze_center(cfg, recordings, output_root):
     for recording in recordings:
         print(f"\nЧувствительность · центр {cfg.CENTER} · {recording}", flush=True)
         try:
-            summaries[recording] = analyze_recording(cfg, recording, output_root)
+            summaries[recording] = analyze_recording(cfg, recording)
         except (OSError, ValueError, RuntimeError) as error:
             print(f"Ошибка в записи {recording}: {error}", file=sys.stderr, flush=True)
     print(f"Центр {cfg.CENTER}. Обработано записей: {len(summaries)} из {len(recordings)}", flush=True)
@@ -107,12 +94,8 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=HERE / "results")
     args = parser.parse_args()
     if not (HERE / "settings.py").is_file():
-        parser.error("Скопируйте settings.example.py в settings.py и выберите центр или запись.")
+        parser.error("Скопируйте settings.example.py в settings.py и выберите центр.")
     from sensitivity import settings
-
-    if settings.RECORDING is not None:
-        analyze_recording(settings, settings.RECORDING, args.output_dir)
-        return 0
 
     recordings = DATA_FOLDERS_DICT.get(settings.CENTER)
     if not recordings:
