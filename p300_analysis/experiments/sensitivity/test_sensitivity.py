@@ -12,7 +12,7 @@ from p300_analysis.experiments.sensitivity import main
 from sensitivity.analysis import (
     SAMPLE_COLUMNS, compare_conditions, epoch_blocks, presentation_blocks, snr_samples,
 )
-from sensitivity.group import adjacent_comparisons, group_curve, participant_snr
+from sensitivity.group import adjacent_comparisons, group_curve, participant_snr, recording_erps
 
 
 class SensitivityTests(unittest.TestCase):
@@ -33,26 +33,35 @@ class SensitivityTests(unittest.TestCase):
         report.assert_any_call("Центр 1. Обработано записей: 2 из 3", flush=True)
 
     def test_group_averages_recordings_per_person_and_pairs_only_complete_people(self):
-        def summary(snr_3, snr_6):
-            return pd.DataFrame({"direction": ["+a", "+a"], "nominal_dE": [3, 6],
-                                 "mean_actual_dE": [2.8, 4.4], "mean_snr_linear": [snr_3, snr_6]})
+        times = np.array([-.2, -.1, 0, .1, .2])
+        window = (.08, .12)
 
-        recordings = {"first": summary(2, 6), "repeat": summary(4, 10),
-                      "second": summary(5, 9), "third": summary(10, np.nan)}
+        def waveforms(amplitudes, repeats):
+            signals = np.array([[1, -1, 0, amp, 0] for amp in amplitudes for _ in range(repeats)])
+            epochs = pd.DataFrame({"direction": "+a", "nominal_dE": np.repeat([3, 6][:len(amplitudes)], repeats),
+                                   "actual_dE": np.repeat([2.8, 4.4][:len(amplitudes)], repeats)})
+            return times, recording_erps(signals, epochs)
+
+        recordings = {"first": waveforms([2, 6], 1), "repeat": waveforms([-2, 10], 3),
+                      "second": waveforms([2, 3], 1), "third": waveforms([3], 1)}
         ids = {"first": "participant_a", "repeat": "participant_a"}
-        participants = participant_snr(recordings, ids)
+        participants = participant_snr(recordings, ids, window)
+        pooled = participants[participants.participant == "participant_a"]
+        self.assertEqual(pooled.n_epochs.tolist(), [4, 4])
+        self.assertEqual(pooled.snr_linear.tolist(), [1, 81])
         curve = group_curve(participants)
         comparisons = adjacent_comparisons(participants, .05, 123)
         self.assertEqual(curve.iloc[0].n_participants, 3)
-        self.assertAlmostEqual(curve.iloc[0].mean_snr_linear, (3 + 5 + 10) / 3)
-        self.assertAlmostEqual(curve.iloc[0].sd_snr_linear, np.std([3, 5, 10], ddof=1))
+        self.assertAlmostEqual(curve.iloc[0].mean_snr_linear, (1 + 4 + 9) / 3)
+        self.assertAlmostEqual(curve.iloc[0].sd_snr_linear, np.std([1, 4, 9], ddof=1))
         self.assertEqual(len(comparisons), 16)
         self.assertEqual(comparisons.iloc[0].n_participants, 2)
-        self.assertEqual(comparisons.iloc[0].mean_snr_difference, 4.5)
+        self.assertEqual(comparisons.iloc[0].mean_snr_difference, 42.5)
         self.assertEqual(comparisons.iloc[0].p_raw, .5)
         self.assertEqual(comparisons.iloc[1].status, "insufficient_participants")
 
-        cfg = SimpleNamespace(CENTER=0, EPOCH_TRANSITION="to_test", ALPHA=.05, PARTICIPANT_IDS=ids)
+        cfg = SimpleNamespace(CENTER=0, EPOCH_TRANSITION="to_test", ALPHA=.05,
+                              PARTICIPANT_IDS=ids, SIGNAL_WINDOW_S=window)
         with TemporaryDirectory() as temp:
             main.save_group(cfg, recordings, Path(temp))
             folder = Path(temp) / "center_0" / "to_test" / "group"

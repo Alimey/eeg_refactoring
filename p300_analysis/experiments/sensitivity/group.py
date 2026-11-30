@@ -7,31 +7,49 @@ import pandas as pd
 from scipy.stats import permutation_test
 
 from config import CONTRASTS, DIRECTIONS
-from sensitivity.analysis import N_RESAMPLES, holm_adjust
+from sensitivity.analysis import N_RESAMPLES, holm_adjust, power_snr, snr_windows
 
 
 CONDITIONS = ["direction", "nominal_dE"]
 ADJACENT_CONTRASTS = tuple(zip(CONTRASTS[:-1], CONTRASTS[1:]))
 
 
-def participant_snr(recording_summaries, participant_ids):
-    """Усредняет доступные записи участника отдельно в каждом условии."""
-    tables = [
-        summary.assign(recording=recording, participant=participant_ids.get(recording, recording))
-        for recording, summary in recording_summaries.items()
+def recording_erps(signals, epochs):
+    """Суммы всех эпох каждого условия, достаточные для общего ERP."""
+    selected = epochs[epochs.direction.isin(DIRECTIONS) & epochs.nominal_dE.isin(CONTRASTS)]
+    rows = [
+        (direction, nominal, len(cell), cell.actual_dE.mean(), signals[cell.index.to_numpy()].sum(axis=0))
+        for (direction, nominal), cell in selected.groupby(CONDITIONS)
     ]
-    valid = pd.concat(tables, ignore_index=True).dropna(subset=["mean_snr_linear"])
-    return valid.groupby(["participant", *CONDITIONS], as_index=False).agg(
-        n_recordings=("recording", "size"),
-        recordings=("recording", ", ".join),
-        actual_dE=("mean_actual_dE", "mean"),
-        snr_linear=("mean_snr_linear", "mean"),
-    )
+    return pd.DataFrame(rows, columns=[*CONDITIONS, "n_epochs", "actual_dE", "erp_sum"])
+
+
+def participant_snr(recordings, participant_ids, signal_window):
+    """Считает SNR после усреднения всех эпох участника в условии."""
+    tables = []
+    for recording, (times, conditions) in recordings.items():
+        table = conditions.assign(recording=recording, participant=participant_ids.get(recording, recording))
+        table["times"] = [times] * len(table)
+        tables.append(table)
+
+    rows = []
+    for (person, direction, nominal), cell in pd.concat(tables).groupby(["participant", *CONDITIONS]):
+        times = cell.times.iloc[0]
+        if any(not np.array_equal(times, other) for other in cell.times):
+            raise ValueError(f"У участника {person} разные временные сетки в записях {', '.join(cell.recording)}")
+        n_epochs = int(cell.n_epochs.sum())
+        erp = np.stack(cell.erp_sum).sum(axis=0) / n_epochs
+        snr = power_snr(erp, *snr_windows(times, signal_window))
+        actual_dE = np.average(cell.actual_dE, weights=cell.n_epochs)
+        rows.append((person, direction, nominal, len(cell), ", ".join(cell.recording), n_epochs, actual_dE, snr))
+    columns = ["participant", *CONDITIONS, "n_recordings", "recordings", "n_epochs", "actual_dE", "snr_linear"]
+    return pd.DataFrame(rows, columns=columns)
 
 
 def group_curve(participants):
     grid = pd.MultiIndex.from_product([DIRECTIONS, CONTRASTS], names=CONDITIONS)
-    curve = participants.groupby(CONDITIONS).agg(
+    valid = participants.dropna(subset=["snr_linear"])
+    curve = valid.groupby(CONDITIONS).agg(
         n_participants=("snr_linear", "size"),
         mean_actual_dE=("actual_dE", "mean"),
         mean_snr_linear=("snr_linear", "mean"),

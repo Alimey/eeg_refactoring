@@ -21,7 +21,7 @@ from data_loading import person_process
 from sensitivity.analysis import (
     DEFAULT_BLOCK_EPOCHS, DEFAULT_SEED, compare_conditions, epoch_blocks, snr_samples,
 )
-from sensitivity.group import adjacent_comparisons, group_curve, participant_snr
+from sensitivity.group import adjacent_comparisons, group_curve, participant_snr, recording_erps
 from sensitivity.group_plotting import plot_group_curve, plot_group_heatmap
 from sensitivity.plotting import plot_heatmap, plt
 
@@ -61,13 +61,13 @@ def analyze_recording(cfg, recording, output_root):
           f"({n_epochs} эпох на блок)")
     print(f"Вычислено сравнений: {comparisons.p_raw.count()} из {len(comparisons)}")
     print(f"Результаты сохранены в {folder}")
-    return conditions
+    return epochs.times, recording_erps(signals, blocks)
 
 
-def save_group(cfg, recording_summaries, output_root):
+def save_group(cfg, recording_waveforms, output_root):
     mode = transition_mode(cfg.EPOCH_TRANSITION)
-    title = TRANSITION_TITLES[mode]
-    participants = participant_snr(recording_summaries, getattr(cfg, "PARTICIPANT_IDS", {}))
+    title = f"{TRANSITION_TITLES[mode]} · все эпохи условия"
+    participants = participant_snr(recording_waveforms, getattr(cfg, "PARTICIPANT_IDS", {}), cfg.SIGNAL_WINDOW_S)
     curve = group_curve(participants)
     comparisons = adjacent_comparisons(participants, cfg.ALPHA, getattr(cfg, "SEED", DEFAULT_SEED))
 
@@ -84,7 +84,8 @@ def save_group(cfg, recording_summaries, output_root):
             fig.savefig(folder / filename, dpi=180)
         finally:
             plt.close(fig)
-    print(f"Групповые результаты для {participants.participant.nunique()} участников сохранены в {folder}")
+    n_participants = participants.loc[participants.snr_linear.notna(), "participant"].nunique()
+    print(f"Групповые результаты для {n_participants} участников сохранены в {folder}")
 
 
 def analyze_center(cfg, recordings, output_root):

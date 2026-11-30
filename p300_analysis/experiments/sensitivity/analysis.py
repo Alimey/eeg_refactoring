@@ -78,10 +78,7 @@ def epoch_blocks(metadata, records):
     return rows.assign(actual_dE=[by_pair[pair] for pair in epoch_pairs])
 
 
-def snr_samples(signals, times, blocks, signal_window, n_epochs, seed):
-    """Усредняет одинаковое число эпох без возвращения в каждом блоке."""
-    if not isinstance(n_epochs, int) or isinstance(n_epochs, bool) or n_epochs < 1:
-        raise ValueError("N_EPOCHS_PER_BLOCK должен быть положительным целым числом")
+def snr_windows(times, signal_window):
     start, stop = signal_window
     noise_start, noise_stop = NOISE_WINDOW_S
     dt = times[1] - times[0]
@@ -91,6 +88,21 @@ def snr_samples(signals, times, blocks, signal_window, n_epochs, seed):
     response = (times >= start) & (times <= stop)
     if not noise.any() or not response.any():
         raise ValueError("В окне фона или ответа нет отсчётов")
+    return response, noise
+
+
+def power_snr(erp, response, noise):
+    noise_power = np.mean(erp[noise] ** 2)
+    response_power = np.mean(erp[response] ** 2)
+    ratio = response_power / noise_power if noise_power > 0 else np.nan
+    return ratio if np.isfinite(ratio) else np.nan
+
+
+def snr_samples(signals, times, blocks, signal_window, n_epochs, seed):
+    """Усредняет одинаковое число эпох без возвращения в каждом блоке."""
+    if not isinstance(n_epochs, int) or isinstance(n_epochs, bool) or n_epochs < 1:
+        raise ValueError("N_EPOCHS_PER_BLOCK должен быть положительным целым числом")
+    response, noise = snr_windows(times, signal_window)
 
     rows = []
     for block_start, group in blocks.groupby("block_start_json_index"):
@@ -106,13 +118,10 @@ def snr_samples(signals, times, blocks, signal_window, n_epochs, seed):
             rng = np.random.default_rng([seed, int(block_start)])
             chosen = rng.choice(group.index.to_numpy(), n_epochs, replace=False)
             erp = signals[chosen].mean(axis=0)
-            noise_power = np.mean(erp[noise] ** 2)
-            response_power = np.mean(erp[response] ** 2)
-            if noise_power > 0:
-                snr = response_power / noise_power
+            snr = power_snr(erp, response, noise)
             n_used = n_epochs
         rows.append((direction, nominal, group.protocol_block.iloc[0], block_start,
-                     group.actual_dE.mean(), len(group), n_used, snr if np.isfinite(snr) else np.nan))
+                     group.actual_dE.mean(), len(group), n_used, snr))
     return pd.DataFrame(rows, columns=SAMPLE_COLUMNS)
 
 
