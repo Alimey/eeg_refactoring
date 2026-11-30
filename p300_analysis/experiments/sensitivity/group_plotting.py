@@ -44,12 +44,11 @@ def plot_group_heatmap(comparisons, center, transition, metric_label):
     for i, direction in enumerate(DIRECTIONS):
         for j, (lower, higher) in enumerate(ADJACENT_CONTRASTS):
             row = by_pair.loc[(direction, lower, higher)]
-            if np.isfinite(row.mean_snr_difference):
-                values[i, j] = row.mean_snr_difference
-                p = f"{row.p_raw:.3g}" if np.isfinite(row.p_raw) else "—"
-                labels[i, j] = f"{row.mean_snr_difference:+.2f}\np = {p} · n = {row.n_participants}"
-            else:
-                labels[i, j] = f"—\nn = {row.n_participants}"
+            difference = row.mean_snr_difference
+            values[i, j] = difference
+            effect = f"{difference:+.2f}" if np.isfinite(difference) else "—"
+            p = f"{row.p_raw:.3g}" if np.isfinite(row.p_raw) else "—"
+            labels[i, j] = f"{effect}\np = {p}\nn = {int(row.n_participants)}"
 
     available = values[np.isfinite(values)]
     limit = max(np.abs(available), default=0) or 1.0
