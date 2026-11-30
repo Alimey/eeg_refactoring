@@ -60,7 +60,7 @@ def plot_group_heatmap(comparisons, scope, transition, metric_label):
     axis.set_yticks(range(len(DIRECTIONS)), DIRECTIONS)
     axis.set_xticks(range(len(ADJACENT_CONTRASTS)),
                     [f"{lower} → {higher}" for lower, higher in ADJACENT_CONTRASTS])
-    axis.set_xlabel("Номинальный ΔE")
+    axis.set_xlabel("Номинальный ΔE · 0 — шумовой контроль")
     axis.tick_params(length=0)
     for (i, j), label in np.ndenumerate(labels):
         color = "white" if abs(values[i, j]) > .65 * limit else "#172438"

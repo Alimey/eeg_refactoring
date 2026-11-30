@@ -123,7 +123,7 @@ def analyze_centers(cfg, centers, output_root):
             center = processed_centers[0]
             folder = output_root / f"center_{center}" / mode / "group"
             scope = f"центр {center}"
-        participants = participant_snr(waveforms, ids, windows)
+        participants = participant_snr(waveforms, ids, windows, getattr(cfg, "SEED", DEFAULT_SEED))
         save_group(cfg, participants, folder, windows, scope)
     return int(incomplete)
 

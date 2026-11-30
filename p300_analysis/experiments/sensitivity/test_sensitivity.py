@@ -83,7 +83,7 @@ class SensitivityTests(unittest.TestCase):
         participants = participant_snr(recordings, ids, windows)
         self.assertEqual(set(participants.component), {"P100", "N145"})
         p100 = participants[participants.component == "P100"]
-        pooled = p100[p100.participant == "participant_a"]
+        pooled = p100[(p100.participant == "participant_a") & (p100.nominal_dE > 0)]
         self.assertEqual(pooled.n_epochs.tolist(), [4, 4])
         self.assertEqual(pooled.snr_linear.tolist(), [1, 81])
         curve = group_curve(p100)
@@ -91,13 +91,13 @@ class SensitivityTests(unittest.TestCase):
         self.assertEqual(curve.iloc[0].n_participants, 3)
         self.assertAlmostEqual(curve.iloc[0].mean_snr_linear, (1 + 4 + 9) / 3)
         self.assertAlmostEqual(curve.iloc[0].sd_snr_linear, np.std([1, 4, 9], ddof=1))
-        self.assertEqual(len(comparisons), 16)
-        self.assertEqual(comparisons.iloc[0].n_participants, 2)
-        self.assertEqual(comparisons.iloc[0].mean_snr_difference, 42.5)
-        self.assertEqual(comparisons.iloc[0].p_raw, .5)
-        self.assertTrue(np.isnan(comparisons.iloc[1].p_raw))
+        self.assertEqual(len(comparisons), 20)
+        self.assertEqual(comparisons.iloc[1].n_participants, 2)
+        self.assertEqual(comparisons.iloc[1].mean_snr_difference, 42.5)
+        self.assertEqual(comparisons.iloc[1].p_raw, .5)
+        self.assertTrue(np.isnan(comparisons.iloc[2].p_raw))
         amplitude_pairs = adjacent_comparisons(p100, "snr_amplitude", 123)
-        self.assertEqual(amplitude_pairs.iloc[0].n_participants, 2)
+        self.assertEqual(amplitude_pairs.iloc[1].n_participants, 2)
         self.assertEqual(pooled.peak_source.iloc[0], "window_extremum")
 
         cfg = SimpleNamespace(CENTER=0, PARTICIPANT_IDS=ids,
@@ -110,7 +110,7 @@ class SensitivityTests(unittest.TestCase):
                 for method in ("power", "amplitude"):
                     self.assertTrue((folder / f"group_adjacent_heatmap_{component}_{method}.png").is_file())
             saved = pd.read_csv(folder / "group_adjacent_comparisons.csv")
-            self.assertEqual(saved.groupby(["component", "metric"]).size().tolist(), [16] * 4)
+            self.assertEqual(saved.groupby(["component", "metric"]).size().tolist(), [20] * 4)
             self.assertFalse((folder.parent.parent / "first").exists())
 
     def test_all_centers_runs_one_group_analysis_on_all_recordings(self):
@@ -152,16 +152,40 @@ class SensitivityTests(unittest.TestCase):
         lower = participants[(participants.participant == "shared/P1") & (participants.nominal_dE == 3)]
         self.assertTrue(lower.n_epochs.eq(8).all())
         self.assertTrue(lower.snr_linear.eq(12.25).all())
-        result = comparisons[(comparisons.component == "P100") & (comparisons.metric == "power")].iloc[0]
+        result = comparisons[(comparisons.component == "P100") & (comparisons.metric == "power") & (comparisons.nominal_dE_lower == 3)].iloc[0]
         self.assertEqual(result.n_participants, 3)
         self.assertAlmostEqual(result.mean_snr_difference, (3 + 5 + (25 - 12.25)) / 3)
+
+    def test_noise_control_uses_the_same_first_contrast_epochs_and_pairs_with_three(self):
+        times = np.arange(-200, 301) / 1000
+        background = np.tile([-1., 1.], 251)[:len(times)]
+        pulse = 8 * np.exp(-((times - .100) / .008) ** 2)
+        metadata = pd.DataFrame({"direction": ["+a"] * 4, "nominal_dE": [3] * 4, "actual_dE": [2.8] * 4})
+        recordings = {}
+        for person, scale in (("a", 1), ("b", 2)):
+            signals = np.array([pulse + scale * weight * background for weight in (1, 2, 4, 8)]) * 1e-6
+            recordings[person] = times, recording_erps(signals, metadata)
+
+        participants = participant_snr(recordings, {}, DEFAULT_COMPONENT_WINDOWS, seed=123)
+        pd.testing.assert_frame_equal(
+            participants, participant_snr(recordings, {}, DEFAULT_COMPONENT_WINDOWS, seed=123),
+        )
+        p100 = participants[participants.component == "P100"]
+        zero = p100[p100.nominal_dE == 0]
+        self.assertTrue(zero.peak_source.eq("noise_surrogate").all())
+        np.testing.assert_allclose(zero.snr_linear, [1, 1])
+        for metric in ("snr_linear", "snr_amplitude"):
+            first = adjacent_comparisons(p100, metric, 123).iloc[0]
+            self.assertEqual((first.nominal_dE_lower, first.nominal_dE_higher), (0, 3))
+            self.assertEqual(first.n_participants, 2)
+            self.assertTrue(np.isfinite(first.p_raw))
 
     def test_group_pairwise_test_uses_exact_sign_flips(self):
         participants = pd.DataFrame([
             (person, "+a", level, person + snr)
             for person in range(10) for level, snr in [(3, 1), (6, 4)]
         ], columns=["participant", "direction", "nominal_dE", "snr_linear"])
-        result = adjacent_comparisons(participants, "snr_linear", 123).iloc[0]
+        result = adjacent_comparisons(participants, "snr_linear", 123).iloc[1]
         self.assertEqual(result.p_raw, 2 / 2**10)
 
     def test_actual_contrast_uses_the_reference_for_each_transition(self):

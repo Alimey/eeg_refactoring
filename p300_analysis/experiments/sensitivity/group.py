@@ -7,24 +7,42 @@ import pandas as pd
 from scipy.stats import permutation_test
 
 from config import CONTRASTS, DIRECTIONS
-from sensitivity.analysis import N_RESAMPLES, amplitude_snr, power_snr, snr_windows
+from sensitivity.analysis import DEFAULT_SEED, N_RESAMPLES, amplitude_snr, power_snr, snr_windows
 
 
 CONDITIONS = ["direction", "nominal_dE"]
-ADJACENT_CONTRASTS = tuple(zip(CONTRASTS[:-1], CONTRASTS[1:]))
+CONTROL_SOURCE_LEVEL = CONTRASTS[0]
+COMPARISON_LEVELS = (0, *CONTRASTS)
+ADJACENT_CONTRASTS = tuple(zip(COMPARISON_LEVELS[:-1], COMPARISON_LEVELS[1:]))
+N_NOISE_SURROGATES = 64
 
 
 def recording_erps(signals, epochs):
-    """Суммы всех эпох каждого условия, достаточные для общего ERP."""
+    """Суммы эпох для ERP и отдельные эпохи первого контраста для контроля."""
     selected = epochs[epochs.direction.isin(DIRECTIONS) & epochs.nominal_dE.isin(CONTRASTS)]
-    rows = [
-        (direction, nominal, len(cell), cell.actual_dE.mean(), signals[cell.index.to_numpy()].sum(axis=0))
-        for (direction, nominal), cell in selected.groupby(CONDITIONS)
-    ]
-    return pd.DataFrame(rows, columns=[*CONDITIONS, "n_epochs", "actual_dE", "erp_sum"])
+    rows = []
+    for (direction, nominal), cell in selected.groupby(CONDITIONS):
+        waveforms = signals[cell.index.to_numpy()]
+        control_epochs = waveforms if nominal == CONTROL_SOURCE_LEVEL else None
+        rows.append((direction, nominal, len(cell), cell.actual_dE.mean(), waveforms.sum(axis=0), control_epochs))
+    return pd.DataFrame(rows, columns=[*CONDITIONS, "n_epochs", "actual_dE", "erp_sum", "control_epochs"])
 
 
-def participant_snr(recordings, participant_ids, component_windows):
+def balanced_noise_erps(epochs, rng):
+    """Сокращает общий ответ с помощью равного числа плюсов и минусов."""
+    half = len(epochs) // 2
+    signs = np.r_[np.ones(half), -np.ones(half), np.zeros(len(epochs) % 2)]
+    weights = np.stack([rng.permutation(signs) for _ in range(N_NOISE_SURROGATES)]) / (2 * half)
+    return weights @ epochs
+
+
+def finite_median(values):
+    values = np.asarray(values)
+    finite = values[np.isfinite(values)]
+    return np.median(finite) if len(finite) else np.nan
+
+
+def participant_snr(recordings, participant_ids, component_windows, seed=DEFAULT_SEED):
     """Считает SNR после усреднения всех эпох участника в условии."""
     tables = []
     for recording, (times, conditions) in recordings.items():
@@ -33,6 +51,7 @@ def participant_snr(recordings, participant_ids, component_windows):
         tables.append(table)
 
     rows = []
+    rng = np.random.default_rng(seed)
     for (person, direction, nominal), cell in pd.concat(tables).groupby(["participant", *CONDITIONS]):
         times = cell.times.iloc[0]
         if any(not np.array_equal(times, other) for other in cell.times):
@@ -41,11 +60,22 @@ def participant_snr(recordings, participant_ids, component_windows):
         erp = np.stack(cell.erp_sum).sum(axis=0) / n_epochs
         actual_dE = np.average(cell.actual_dE, weights=cell.n_epochs)
         sources = ", ".join(cell.recording)
+        controls = None
+        if nominal == CONTROL_SOURCE_LEVEL and n_epochs >= 2:
+            control_epochs = np.concatenate(cell.control_epochs.to_list())
+            controls = balanced_noise_erps(control_epochs, rng)
         for component, window in component_windows.items():
             response, noise = snr_windows(times, window, component)
             snr = power_snr(erp, response, noise)
             amplitude = amplitude_snr(erp, times, noise, component, window)
             rows.append((person, direction, nominal, component, len(cell), sources, n_epochs, actual_dE, snr, *amplitude))
+            if controls is not None:
+                control_power = finite_median([power_snr(wave, response, noise) for wave in controls])
+                control_amplitude = finite_median([
+                    amplitude_snr(wave, times, noise, component, window)[3] for wave in controls
+                ])
+                rows.append((person, direction, 0, component, len(cell), sources, n_epochs - n_epochs % 2, 0,
+                             control_power, np.nan, np.nan, np.nan, control_amplitude, "noise_surrogate"))
     columns = [
         "participant", *CONDITIONS, "component", "n_recordings", "recordings", "n_epochs", "actual_dE",
         "snr_linear", "peak_amplitude_uv", "peak_latency_ms", "noise_rms_uv", "snr_amplitude", "peak_source",
@@ -68,7 +98,7 @@ def group_curve(participants):
 
 def adjacent_comparisons(participants, metric, seed):
     """Сравнивает SNR при большем и меньшем ΔE по парным разностям."""
-    grid = pd.MultiIndex.from_product([DIRECTIONS, CONTRASTS], names=CONDITIONS)
+    grid = pd.MultiIndex.from_product([DIRECTIONS, COMPARISON_LEVELS], names=CONDITIONS)
     values = participants.pivot(index="participant", columns=CONDITIONS, values=metric)
     values = values.reindex(columns=grid)
     rng = np.random.default_rng(seed)
