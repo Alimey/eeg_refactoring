@@ -36,7 +36,7 @@ def plot_group_curve(curve, center, transition):
     return fig
 
 
-def plot_group_heatmap(comparisons, center, transition, metric_label):
+def plot_group_heatmap(comparisons, scope, transition, metric_label):
     index = ["direction", "nominal_dE_lower", "nominal_dE_higher"]
     by_pair = comparisons.set_index(index)
     values = np.full((len(DIRECTIONS), len(ADJACENT_CONTRASTS)), np.nan)
@@ -55,7 +55,7 @@ def plot_group_heatmap(comparisons, center, transition, metric_label):
     norm = TwoSlopeNorm(vmin=-limit, vcenter=0, vmax=limit)
     cmap = plt.get_cmap("RdBu").with_extremes(bad=MISSING)
     fig, axis = plt.subplots(figsize=(10, 5.5), layout="constrained")
-    fig.suptitle(f"Соседние контрасты · центр {center} · {metric_label}\n{transition}")
+    fig.suptitle(f"Соседние контрасты · {scope} · {metric_label}\n{transition}")
     image = axis.imshow(values, cmap=cmap, norm=norm, aspect="auto")
     axis.set_yticks(range(len(DIRECTIONS)), DIRECTIONS)
     axis.set_xticks(range(len(ADJACENT_CONTRASTS)),

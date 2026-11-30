@@ -66,15 +66,32 @@ def group_curve(participants):
     return curve.reset_index()
 
 
+def combine_participants(center_tables, participant_ids):
+    """Различает имена папок разных центров и учитывает явно связанные записи."""
+    shared_ids = {key: label for key, label in participant_ids.items() if isinstance(key, tuple)}
+    tables = []
+    for center, participants in center_tables.items():
+        explicit = {label for (source_center, _), label in shared_ids.items() if source_center == center}
+        pooled_ids = [f"shared/{person}" if person in explicit else f"center_{center}/{person}"
+                      for person in participants.participant]
+        tables.append(participants.assign(center=center, center_participant=participants.participant,
+                                          participant=pooled_ids))
+    return pd.concat(tables, ignore_index=True)
+
+
 def adjacent_comparisons(participants, metric, seed):
     """Сравнивает SNR при большем и меньшем ΔE по парным разностям."""
     grid = pd.MultiIndex.from_product([DIRECTIONS, CONTRASTS], names=CONDITIONS)
-    values = participants.pivot(index="participant", columns=CONDITIONS, values=metric)
+    combined = "center" in participants.columns
+    index = ["participant", "center"] if combined else "participant"
+    values = participants.pivot(index=index, columns=CONDITIONS, values=metric)
     values = values.reindex(columns=grid)
     rng = np.random.default_rng(seed)
     rows = []
     for direction, (lower, higher) in product(DIRECTIONS, ADJACENT_CONTRASTS):
         paired = values[direction][[lower, higher]].dropna()
+        if combined:
+            paired = paired.groupby(level="participant").mean()
         differences = paired[higher] - paired[lower]
         p = np.nan
         if len(differences) >= 2:
