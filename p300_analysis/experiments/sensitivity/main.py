@@ -22,7 +22,7 @@ from sensitivity.analysis import (
     DEFAULT_COMPONENT_WINDOWS, DEFAULT_SEED, epoch_conditions,
 )
 from sensitivity.group import (
-    adjacent_comparisons, combine_participants, group_curve, participant_snr, recording_erps,
+    adjacent_comparisons, group_curve, participant_snr, recording_erps,
 )
 from sensitivity.group_plotting import plot_group_curve, plot_group_heatmap, plt
 
@@ -38,7 +38,7 @@ def analyze_recording(center, recording):
     return epochs.times, recording_erps(signals, conditions)
 
 
-def save_group(cfg, participants, folder, windows, scope, center=None):
+def save_group(cfg, participants, folder, windows, scope):
     mode = transition_mode()
     title = f"{TRANSITION_TITLES[mode]} · xDAWN · все эпохи условия"
     seed = getattr(cfg, "SEED", DEFAULT_SEED)
@@ -51,14 +51,13 @@ def save_group(cfg, participants, folder, windows, scope, center=None):
         tag = component.lower()
         window_label = f"{1000 * window[0]:g}–{1000 * window[1]:g} мс"
         component_title = f"{title} · {component} {window_label}"
-        if center is not None:
-            curve = group_curve(sample)
-            curves.append(curve.assign(component=component))
-            fig = plot_group_curve(curve, center, component_title)
-            try:
-                fig.savefig(folder / f"group_snr_by_contrast_{tag}.png", dpi=180)
-            finally:
-                plt.close(fig)
+        curve = group_curve(sample)
+        curves.append(curve.assign(component=component))
+        fig = plot_group_curve(curve, scope, component_title)
+        try:
+            fig.savefig(folder / f"group_snr_by_contrast_{tag}.png", dpi=180)
+        finally:
+            plt.close(fig)
         for method, column, label in (
             ("power", "snr_linear", "отношение мощностей"),
             ("amplitude", "snr_amplitude", "амплитуда пика / RMS фона"),
@@ -71,8 +70,7 @@ def save_group(cfg, participants, folder, windows, scope, center=None):
             finally:
                 plt.close(fig)
 
-    if curves:
-        pd.concat(curves, ignore_index=True).to_csv(folder / "group_snr_by_contrast.csv", index=False)
+    pd.concat(curves, ignore_index=True).to_csv(folder / "group_snr_by_contrast.csv", index=False)
     pd.concat(comparisons, ignore_index=True).to_csv(folder / "group_adjacent_comparisons.csv", index=False)
     n_participants = participants.loc[participants.snr_linear.notna(), "participant"].nunique()
     print(f"Групповые результаты для {n_participants} участников сохранены в {folder}")
@@ -96,8 +94,10 @@ def analyze_centers(cfg, centers, output_root):
         component: getattr(cfg, f"{component}_WINDOW_S", default)
         for component, default in DEFAULT_COMPONENT_WINDOWS.items()
     }
-    participant_ids = getattr(cfg, "PARTICIPANT_IDS", {})
-    center_tables = {}
+    all_centers = getattr(cfg, "ALL_CENTERS", False)
+    aliases = getattr(cfg, "PARTICIPANT_IDS", {})
+    waveforms, ids = {}, {}
+    processed_centers = []
     incomplete = False
     for center in centers:
         recordings = DATA_FOLDERS_DICT[center]
@@ -105,22 +105,26 @@ def analyze_centers(cfg, centers, output_root):
         incomplete |= len(summaries) != len(recordings)
         if not summaries:
             continue
-        ids = {name: participant_ids.get((center, name), participant_ids.get(name, name))
-               for name in summaries}
-        participants = participant_snr(summaries, ids, windows)
-        folder = output_root / f"center_{center}" / mode / "group"
-        save_group(cfg, participants, folder, windows, f"центр {center}", center=center)
-        if not participants.empty:
-            center_tables[center] = participants
+        processed_centers.append(center)
+        explicit_ids = {aliases[(center, name)] for name in recordings if (center, name) in aliases}
+        for name, summary in summaries.items():
+            label = aliases.get((center, name), aliases.get(name, name))
+            key = f"center_{center}/{name}" if all_centers else name
+            if all_centers:
+                label = f"shared/{label}" if label in explicit_ids else f"center_{center}/{label}"
+            waveforms[key] = summary
+            ids[key] = label
 
-    if getattr(cfg, "ALL_CENTERS", False):
-        if len(center_tables) < 2:
-            print("Для общей хитмапы нужны данные хотя бы двух центров.", file=sys.stderr, flush=True)
-            return 1
-        combined = combine_participants(center_tables, participant_ids)
-        scope = "центры " + ", ".join(map(str, center_tables))
-        folder = output_root / "combined_centers" / mode / "group"
-        save_group(cfg, combined, folder, windows, scope)
+    if waveforms:
+        if all_centers:
+            folder = output_root / "combined_centers" / mode / "group"
+            scope = "центры " + ", ".join(map(str, processed_centers))
+        else:
+            center = processed_centers[0]
+            folder = output_root / f"center_{center}" / mode / "group"
+            scope = f"центр {center}"
+        participants = participant_snr(waveforms, ids, windows)
+        save_group(cfg, participants, folder, windows, scope)
     return int(incomplete)
 
 

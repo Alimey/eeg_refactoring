@@ -16,7 +16,7 @@ from sensitivity.analysis import (
     DEFAULT_COMPONENT_WINDOWS, amplitude_snr, epoch_conditions, power_snr, snr_windows,
 )
 from sensitivity.group import (
-    adjacent_comparisons, combine_participants, group_curve, participant_snr, recording_erps,
+    adjacent_comparisons, group_curve, participant_snr, recording_erps,
 )
 
 
@@ -104,7 +104,7 @@ class SensitivityTests(unittest.TestCase):
                               P100_WINDOW_S=windows["P100"], N145_WINDOW_S=windows["N145"])
         with TemporaryDirectory() as temp, patch.object(config, "EPOCH_TRANSITION", "to_test"):
             folder = Path(temp) / "center_0" / "to_test" / "group"
-            main.save_group(cfg, participants, folder, windows, "центр 0", center=0)
+            main.save_group(cfg, participants, folder, windows, "центр 0")
             for component in ("p100", "n145"):
                 self.assertTrue((folder / f"group_snr_by_contrast_{component}.png").is_file())
                 for method in ("power", "amplitude"):
@@ -113,24 +113,48 @@ class SensitivityTests(unittest.TestCase):
             self.assertEqual(saved.groupby(["component", "metric"]).size().tolist(), [16] * 4)
             self.assertFalse((folder.parent.parent / "first").exists())
 
-    def test_combined_centers_pair_within_center_and_weight_people_equally(self):
-        columns = ["participant", "direction", "nominal_dE", "snr_linear"]
-        first = pd.DataFrame([
-            ("same_date", "+a", 3, 1), ("same_date", "+a", 6, 3),
-            ("P1", "+a", 3, 10), ("P1", "+a", 6, 14),
-            ("P2", "+a", 3, 50),
-        ], columns=columns)
-        second = pd.DataFrame([
-            ("same_date", "+a", 3, 1), ("same_date", "+a", 6, 11),
-            ("P1", "+a", 3, 20), ("P1", "+a", 6, 28),
-            ("P2", "+a", 6, 100),
-        ], columns=columns)
-        ids = {(0, "a"): "P1", (1, "b"): "P1", (0, "c"): "P2", (1, "d"): "P2"}
-        combined = combine_participants({0: first, 1: second}, ids)
-        self.assertEqual(combined[combined.center_participant == "same_date"].participant.nunique(), 2)
-        result = adjacent_comparisons(combined, "snr_linear", 123).iloc[0]
+    def test_all_centers_runs_one_group_analysis_on_all_recordings(self):
+        times = np.arange(-4, 7) / 20
+        windows = {"P100_WINDOW_S": (.08, .12), "N145_WINDOW_S": (.12, .19)}
+
+        def waveforms(levels, amplitudes, count):
+            signals = np.array([
+                [1, -1, 1, -1, 0, 0, amp, -amp, 0, 0, 0]
+                for amp in amplitudes for _ in range(count)
+            ])
+            epochs = pd.DataFrame({"direction": "+a", "nominal_dE": np.repeat(levels, count),
+                                   "actual_dE": np.repeat(levels, count)})
+            return times, recording_erps(signals, epochs)
+
+        recordings = [
+            {"same_date": waveforms([3, 6], [1, 2], 2), "a": waveforms([3], [2], 2)},
+            {"same_date": waveforms([3, 6], [2, 3], 2), "b": waveforms([3, 6], [4, 5], 6)},
+        ]
+        ids = {(0, "a"): "P1", (1, "b"): "P1"}
+        cfg = SimpleNamespace(ALL_CENTERS=True, PARTICIPANT_IDS=ids, **windows)
+        registry = {0: ["same_date", "a"], 1: ["same_date", "b"]}
+        with (
+            TemporaryDirectory() as temp,
+            patch.object(config, "EPOCH_TRANSITION", "to_test"),
+            patch.object(main, "DATA_FOLDERS_DICT", registry),
+            patch.object(main, "analyze_center", side_effect=recordings),
+        ):
+            output = Path(temp)
+            self.assertEqual(main.analyze_centers(cfg, [0, 1], output), 0)
+            self.assertEqual([entry.name for entry in output.iterdir()], ["combined_centers"])
+            folder = output / "combined_centers" / "to_test" / "group"
+            self.assertEqual(len(list(folder.glob("group_adjacent_heatmap_*.png"))), 4)
+            self.assertEqual(len(list(folder.glob("group_snr_by_contrast_*.png"))), 2)
+            participants = pd.read_csv(folder / "participant_snr.csv")
+            comparisons = pd.read_csv(folder / "group_adjacent_comparisons.csv")
+
+        self.assertEqual(participants.participant.nunique(), 3)
+        lower = participants[(participants.participant == "shared/P1") & (participants.nominal_dE == 3)]
+        self.assertTrue(lower.n_epochs.eq(8).all())
+        self.assertTrue(lower.snr_linear.eq(12.25).all())
+        result = comparisons[(comparisons.component == "P100") & (comparisons.metric == "power")].iloc[0]
         self.assertEqual(result.n_participants, 3)
-        self.assertEqual(result.mean_snr_difference, (2 + 10 + (4 + 8) / 2) / 3)
+        self.assertAlmostEqual(result.mean_snr_difference, (3 + 5 + (25 - 12.25)) / 3)
 
     def test_group_pairwise_test_uses_exact_sign_flips(self):
         participants = pd.DataFrame([

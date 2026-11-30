@@ -12,9 +12,9 @@ from sensitivity.group import ADJACENT_CONTRASTS
 MISSING = "#d3d8df"
 
 
-def plot_group_curve(curve, center, transition):
+def plot_group_curve(curve, scope, transition):
     fig, axes = plt.subplots(2, 2, figsize=(10, 7), sharey=True, layout="constrained")
-    fig.suptitle(f"SNR от контраста · центр {center}\n{transition} · среднее по участникам ± SD")
+    fig.suptitle(f"SNR от контраста · {scope}\n{transition} · среднее по участникам ± SD")
     for axis, direction in zip(axes.flat, DIRECTIONS):
         rows = curve[curve.direction == direction]
         axis.set_title(direction, fontweight="bold")
