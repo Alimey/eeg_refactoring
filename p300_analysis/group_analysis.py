@@ -11,28 +11,46 @@ from config import (CONTRASTS, DATA_FOLDERS_DICT, DIRECTIONS, SUBJECTS,
                     SUBJECT_COMPONENTS, SUBJECT_PEAK_WINDOW_OVERRIDES)
 
 
-def analyze_subject(center, folder, person_idx=None, epochs=None, contrast_by_cell=None):
-    """Общий расчёт одного человека для предварительного и группового анализа."""
-    if person_idx is None and folder in DATA_FOLDERS_DICT.get(center, []):
-        person_idx = DATA_FOLDERS_DICT[center].index(folder)
-    key = center, person_idx
-    if contrast_by_cell is None:
-        contrast_by_cell = load_subject_contrasts(center, folder)
-    if epochs is None:
-        epochs = person_process(center, folder)
+def project_subject_epochs(center, folder, epochs, person_idx=None):
+    """Проецирует эпохи записи на выбранную компоненту xDAWN в мкВ."""
+    recordings = DATA_FOLDERS_DICT.get(center, [])
+    if person_idx is None and folder in recordings:
+        person_idx = recordings.index(folder)
+
     weights, patterns = fit_xdawn(epochs)
-    component, scores, candidate_erps = select_component(epochs, weights, SUBJECT_COMPONENTS.get(key))
+    component, scores, candidate_erps = select_component(
+        epochs, weights, SUBJECT_COMPONENTS.get((center, person_idx)),
+    )
     comp_idx = component - 1
     times = epochs.times * 1000
     projected = np.einsum('c,nct->nt', weights[comp_idx], epochs.get_data(copy=False)) * 1e6
     erp = projected.mean(axis=0)
     sign, p_time, n_time = detect_subject_peak_pair(erp, times)
     p_window, n_window = make_adaptive_peak_windows(p_time, n_time)
-    override = SUBJECT_PEAK_WINDOW_OVERRIDES.get(key, {})
+    override = SUBJECT_PEAK_WINDOW_OVERRIDES.get((center, person_idx), {})
     p_window = tuple(override.get('p100', p_window))
     n_window = tuple(override.get('neg', n_window))
     print(f"  {folder}: xDAWN {component}, режим {scores.iloc[comp_idx].selection_mode}, "
           f"оценка {scores.iloc[comp_idx].score:.3g}", flush=True)
+    diagnostics = dict(label=folder, center=center, times=times, erp=erp * sign,
+                       transition_mode=transition_mode(),
+                       p100_template=p_time, neg_template=n_time, p100_window=p_window, neg_window=n_window,
+                       component=component,
+                       component_scores=scores, spatial_filter=weights[comp_idx], sign=sign,
+                       candidate_erps=candidate_erps, patterns=patterns, info=epochs.info.copy())
+    return projected, diagnostics
+
+
+def analyze_subject(center, folder, person_idx=None, epochs=None, contrast_by_cell=None):
+    """Общий расчёт одного человека для предварительного и группового анализа."""
+    if contrast_by_cell is None:
+        contrast_by_cell = load_subject_contrasts(center, folder)
+    if epochs is None:
+        epochs = person_process(center, folder)
+    projected, diagnostics = project_subject_epochs(center, folder, epochs, person_idx)
+    times = diagnostics["times"]
+    sign, p_time, n_time = diagnostics["sign"], diagnostics["p100_template"], diagnostics["neg_template"]
+    p_window, n_window = diagnostics["p100_window"], diagnostics["neg_window"]
     amplitudes, negative, counts = {}, {}, {}
     metadata = epochs.metadata.reset_index(drop=True)
     for direction in DIRECTIONS:
@@ -46,17 +64,11 @@ def analyze_subject(center, folder, person_idx=None, epochs=None, contrast_by_ce
             mean = projected[keep].mean(axis=0)
             amplitudes[cell], _ = extract_local_peak(mean, times, p_window, sign, +1, p_time)
             negative[cell], _ = extract_local_peak(mean, times, n_window, sign, -1, n_time)
+    component = diagnostics["component"]
     result = dict(label=folder, center=center, component=component, contrast=contrast_by_cell,
-                  transition_mode=transition_mode(),
+                  transition_mode=diagnostics["transition_mode"],
                   amp=amplitudes, neg_amp=negative, epoch_counts=counts)
-    diagnostics = dict(label=folder, center=center, times=times, erp=erp * sign,
-                       transition_mode=transition_mode(),
-                       p100_template=p_time, neg_template=n_time,
-                       p100_window=p_window, neg_window=n_window,
-                       component=component, component_scores=scores,
-                       spatial_filter=weights[comp_idx], sign=sign,
-                       candidate_erps=candidate_erps, patterns=patterns, info=epochs.info.copy())
-    topography = (f"{folder} (comp {component})", patterns[comp_idx] * sign, epochs.info.copy())
+    topography = (f"{folder} (comp {component})", diagnostics["patterns"][component - 1] * sign, epochs.info.copy())
     return result, diagnostics, topography
 
 

@@ -1,13 +1,17 @@
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import call, patch
 
+import mne
 import numpy as np
 import pandas as pd
 
 from p300_analysis.experiments.sensitivity import main
+import config
+import group_analysis
 from sensitivity.analysis import (
     DEFAULT_COMPONENT_WINDOWS, amplitude_snr, epoch_conditions, power_snr, snr_windows,
 )
@@ -15,6 +19,38 @@ from sensitivity.group import adjacent_comparisons, group_curve, participant_snr
 
 
 class SensitivityTests(unittest.TestCase):
+    def test_recording_uses_main_xdawn_component_and_erp_polarity(self):
+        times = np.arange(-50, 201) / 250
+        erp = (3 * np.exp(-((times - .100) / .014) ** 2)
+               - 2 * np.exp(-((times - .160) / .016) ** 2)) * 1e-6
+        data = np.stack([np.zeros_like(erp), -erp])
+        metadata = pd.DataFrame({"direction": ["+a", "+a"], "dE": [3, 3],
+                                 "transition": ["to_test", "to_reference"], "test_json_index": [1, 1]})
+        epochs = mne.EpochsArray(np.stack([data, data]), mne.create_info(["Fz", "Cz"], 250, "eeg"),
+                                 tmin=-.2, metadata=metadata, verbose=False)
+        recording = config.DATA_FOLDERS_DICT[0][0]
+        cfg = SimpleNamespace(CENTER=0)
+        journal = [dict(X=28, Y_tri=30, Z=32), dict(X=30, Y_tri=30, Z=32), dict(X=28, Y_tri=30, Z=32)]
+        with TemporaryDirectory() as temp:
+            base = Path(temp)
+            folder = base / "center_0" / recording
+            folder.mkdir(parents=True)
+            (folder / "timestamps.json").write_text(json.dumps(journal))
+            with (
+                patch.object(config, "EPOCH_TRANSITION", "both"),
+                patch.dict(group_analysis.SUBJECT_COMPONENTS, {(0, 0): 2}),
+                patch.object(group_analysis, "fit_xdawn", return_value=(np.eye(2), np.eye(2))),
+                patch.object(main, "BASE_DATA_DIR", base),
+                patch.object(main, "person_process", return_value=epochs) as load,
+            ):
+                _, diagnostic, _ = group_analysis.analyze_subject(0, recording, epochs=epochs, contrast_by_cell={})
+                _, conditions = main.analyze_recording(cfg, recording)
+
+        load.assert_called_once_with(0, recording)
+        self.assertEqual(diagnostic["component"], 2)
+        self.assertEqual(diagnostic["sign"], -1)
+        np.testing.assert_allclose(conditions.iloc[0].erp_sum / 2, diagnostic["erp"] * 1e-6, atol=1e-15)
+
     def test_center_continues_after_a_recording_fails(self):
         cfg = SimpleNamespace(CENTER=1)
         output = Path("results")
@@ -67,9 +103,9 @@ class SensitivityTests(unittest.TestCase):
         self.assertEqual(amplitude_pairs.iloc[0].n_participants, 2)
         self.assertEqual(pooled.peak_source.iloc[0], "window_extremum")
 
-        cfg = SimpleNamespace(CENTER=0, EPOCH_TRANSITION="to_test", PARTICIPANT_IDS=ids,
+        cfg = SimpleNamespace(CENTER=0, PARTICIPANT_IDS=ids,
                               P100_WINDOW_S=windows["P100"], N145_WINDOW_S=windows["N145"])
-        with TemporaryDirectory() as temp:
+        with TemporaryDirectory() as temp, patch.object(config, "EPOCH_TRANSITION", "to_test"):
             main.save_group(cfg, recordings, Path(temp))
             folder = Path(temp) / "center_0" / "to_test" / "group"
             for component in ("p100", "n145"):

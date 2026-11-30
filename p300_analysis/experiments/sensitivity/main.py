@@ -12,13 +12,12 @@ sys.path[:0] = [
     str(HERE.parent / "de_recalculation"),
 ]
 
-import mne
 import pandas as pd
 
 from analysis_scope import TRANSITION_TITLES, transition_mode
-from blink_detection.channels import find_channels
 from config import BASE_DATA_DIR, DATA_FOLDERS_DICT, FILE_NAMES
 from data_loading import person_process
+from group_analysis import project_subject_epochs
 from sensitivity.analysis import (
     DEFAULT_COMPONENT_WINDOWS, DEFAULT_SEED, epoch_conditions,
 )
@@ -27,26 +26,19 @@ from sensitivity.group_plotting import plot_group_curve, plot_group_heatmap, plt
 
 
 def analyze_recording(cfg, recording):
-    mode = transition_mode(cfg.EPOCH_TRANSITION)
     input_folder = BASE_DATA_DIR / f"center_{cfg.CENTER}" / recording
     with (input_folder / FILE_NAMES["timestamps"]).open(encoding="utf-8") as stream:
         records = json.load(stream)
-    epochs = person_process(cfg.CENTER, recording, transition=mode)
-
-    eeg_names = [epochs.ch_names[i] for i in mne.pick_types(epochs.info, eeg=True, exclude="bads")]
-    channels = find_channels(eeg_names, cfg.ROI_CHANNELS)
-    if not channels or len(set(channels)) != len(cfg.ROI_CHANNELS):
-        raise ValueError(f"Нужны доступные EEG-каналы ROI_CHANNELS из settings.py. Найдены {channels}, "
-                         f"заданы {list(cfg.ROI_CHANNELS)}.")
-
+    epochs = person_process(cfg.CENTER, recording)
+    projected_uv, diagnostics = project_subject_epochs(cfg.CENTER, recording, epochs)
+    signals = projected_uv * (diagnostics["sign"] * 1e-6)
     conditions = epoch_conditions(epochs.metadata, records)
-    signals = epochs.get_data(picks=channels).mean(axis=1)
     return epochs.times, recording_erps(signals, conditions)
 
 
 def save_group(cfg, recording_waveforms, output_root):
-    mode = transition_mode(cfg.EPOCH_TRANSITION)
-    title = f"{TRANSITION_TITLES[mode]} · все эпохи условия"
+    mode = transition_mode()
+    title = f"{TRANSITION_TITLES[mode]} · xDAWN · все эпохи условия"
     windows = {
         component: getattr(cfg, f"{component}_WINDOW_S", default)
         for component, default in DEFAULT_COMPONENT_WINDOWS.items()
