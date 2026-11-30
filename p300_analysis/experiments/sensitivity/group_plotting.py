@@ -8,7 +8,7 @@ from matplotlib.colors import TwoSlopeNorm
 from matplotlib.patches import Patch
 
 from config import DIRECTIONS
-from sensitivity.group import ADJACENT_CONTRASTS
+from sensitivity.group import ADJACENT_CONTRASTS, COMPARISON_LEVELS
 MISSING = "#d3d8df"
 
 
@@ -33,6 +33,34 @@ def plot_group_curve(curve, scope, transition):
             axis.text(.5, .5, "Нет данных", ha="center", transform=axis.transAxes)
     fig.supxlabel("Фактическое ΔE (номинальное в скобках)")
     fig.supylabel("SNR по мощности")
+    return fig
+
+
+def plot_individual_direction(rows, participant, direction, transition):
+    fig, axes = plt.subplots(2, 2, figsize=(10, 6), sharex=True, layout="constrained")
+    fig.suptitle(f"Участник {participant} · направление {direction}\n{transition}")
+    contrast_axis = rows.groupby("nominal_dE").actual_dE.first().reindex(COMPARISON_LEVELS)
+    available = contrast_axis.dropna()
+    for axes_row, (component, color) in zip(axes, (("P100", "#126f9a"), ("N145", "#ad4f25"))):
+        sample = rows[rows.component == component].set_index("nominal_dE").reindex(COMPARISON_LEVELS)
+        for axis, (metric, label) in zip(axes_row, (("snr_linear", "по мощности"),
+                                                 ("snr_amplitude", "по амплитуде"))):
+            axis.set_title(f"{component} · {label}")
+            axis.grid(axis="y", color="#e4e9ef")
+            axis.set_axisbelow(True)
+            axis.plot(contrast_axis.iloc[1:], sample[metric].iloc[1:], "o-", color=color)
+            control = sample.at[0, metric]
+            if np.isfinite(control):
+                axis.plot(0, control, "o", color=color, markerfacecolor="white")
+            if sample[metric].isna().all():
+                axis.text(.5, .5, "Нет данных", ha="center", transform=axis.transAxes)
+
+    axes[-1, 0].set_xticks(available, [
+        "0\n(контроль)" if level == 0 else f"{actual:.2f}\n({level})"
+        for level, actual in available.items()
+    ])
+    fig.supxlabel("Фактическое ΔE (номинальное в скобках)")
+    fig.supylabel("SNR")
     return fig
 
 

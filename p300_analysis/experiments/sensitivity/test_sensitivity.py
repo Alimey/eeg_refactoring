@@ -141,10 +141,16 @@ class SensitivityTests(unittest.TestCase):
         ):
             output = Path(temp)
             self.assertEqual(main.analyze_centers(cfg, [0, 1], output), 0)
-            self.assertEqual([entry.name for entry in output.iterdir()], ["combined_centers"])
+            self.assertEqual({entry.name for entry in output.iterdir()}, {"combined_centers", "indivisual_SNR"})
             folder = output / "combined_centers" / "to_test" / "group"
             self.assertEqual(len(list(folder.glob("group_adjacent_heatmap_*.png"))), 4)
             self.assertEqual(len(list(folder.glob("group_snr_by_contrast_*.png"))), 2)
+            individual = output / "indivisual_SNR" / "combined_centers" / "to_test"
+            people = sorted(individual.iterdir())
+            self.assertEqual(len(people), 3)
+            for person in people:
+                self.assertEqual({path.name for path in person.iterdir()},
+                                 {"snr_plus_a.png", "snr_minus_a.png", "snr_plus_b.png", "snr_minus_b.png"})
             participants = pd.read_csv(folder / "participant_snr.csv")
             comparisons = pd.read_csv(folder / "group_adjacent_comparisons.csv")
 

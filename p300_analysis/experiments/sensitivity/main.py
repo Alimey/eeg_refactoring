@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -15,7 +16,7 @@ sys.path[:0] = [
 import pandas as pd
 
 from analysis_scope import TRANSITION_TITLES, transition_mode
-from config import BASE_DATA_DIR, DATA_FOLDERS_DICT, FILE_NAMES
+from config import BASE_DATA_DIR, DATA_FOLDERS_DICT, DIRECTIONS, FILE_NAMES
 from data_loading import person_process
 from group_analysis import project_subject_epochs
 from sensitivity.analysis import (
@@ -24,7 +25,7 @@ from sensitivity.analysis import (
 from sensitivity.group import (
     adjacent_comparisons, group_curve, participant_snr, recording_erps,
 )
-from sensitivity.group_plotting import plot_group_curve, plot_group_heatmap, plt
+from sensitivity.group_plotting import plot_group_curve, plot_group_heatmap, plot_individual_direction, plt
 
 
 def analyze_recording(center, recording):
@@ -76,6 +77,22 @@ def save_group(cfg, participants, folder, windows, scope):
     print(f"Групповые результаты для {n_participants} участников сохранены в {folder}")
 
 
+def save_individual_snr(participants, folder, transition):
+    for index, (participant, sample) in enumerate(participants.groupby("participant"), start=1):
+        label = re.sub(r"[^\w.-]+", "_", str(participant)).strip("._") or "participant"
+        destination = folder / f"{index:02d}_{label}"
+        destination.mkdir(parents=True, exist_ok=True)
+        for direction in DIRECTIONS:
+            prefix = "plus" if direction[0] == "+" else "minus"
+            fig = plot_individual_direction(sample[sample.direction == direction], participant, direction, transition)
+            try:
+                fig.savefig(destination / f"snr_{prefix}_{direction[1:]}.png", dpi=180)
+            finally:
+                plt.close(fig)
+    if not participants.empty:
+        print(f"Индивидуальные графики сохранены в {folder}")
+
+
 def analyze_center(center, recordings):
     summaries = {}
     for recording in recordings:
@@ -117,14 +134,16 @@ def analyze_centers(cfg, centers, output_root):
 
     if waveforms:
         if all_centers:
-            folder = output_root / "combined_centers" / mode / "group"
+            scope_dir = "combined_centers"
             scope = "центры " + ", ".join(map(str, processed_centers))
         else:
             center = processed_centers[0]
-            folder = output_root / f"center_{center}" / mode / "group"
+            scope_dir = f"center_{center}"
             scope = f"центр {center}"
         participants = participant_snr(waveforms, ids, windows, getattr(cfg, "SEED", DEFAULT_SEED))
-        save_group(cfg, participants, folder, windows, scope)
+        save_group(cfg, participants, output_root / scope_dir / mode / "group", windows, scope)
+        individual_folder = output_root / "indivisual_SNR" / scope_dir / mode
+        save_individual_snr(participants, individual_folder, TRANSITION_TITLES[mode])
     return int(incomplete)
 
 
