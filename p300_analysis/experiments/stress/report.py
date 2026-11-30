@@ -25,13 +25,18 @@ COLUMNS = {
 }
 
 
-def plot_stress(individual, summary, path, dpi, *, title, subtitle):
+def report_subtitle(scope, mode):
+    group = "Все центры" if scope == "all_centers" else f"Центр {scope}"
+    return f"{group} · {TRANSITION_TITLES[mode]}"
+
+
+def plot_stress(individual, summary, path, dpi, *, kind, scope, mode):
     peaks = summary["peak"].tolist()
     first = individual[individual.peak == peaks[0]]
     positions = range(len(first))
     labels = [f"{center} / {recording}" for center, recording in zip(first.center, first.recording)]
     fig, axes = plt.subplots(1, len(peaks), sharey=True, figsize=(10, 2.55 + 0.36 * len(first)))
-    fig.suptitle(f"{title}\n{subtitle}")
+    fig.suptitle(f"{TITLES[kind]}\n{report_subtitle(scope, mode)}")
     for ax, peak, mean in zip(axes, peaks, summary.mean_stress):
         rows = individual[individual.peak == peak]
         valid = rows.stress.notna()
@@ -74,9 +79,8 @@ def save_report(folder, kind, scope, mode, individual, pairs, dpi, seed=None):
     summary.to_csv(folder / "summary.csv", index=False)
     pairs.to_csv(folder / "amplitude_pairs.csv", index=False)
     title = TITLES[kind]
-    group = "Все центры" if scope == "all_centers" else f"Центр {scope}"
-    subtitle = f"{group} · {TRANSITION_TITLES[mode]}"
-    plot_stress(individual, summary, folder / "stress.png", dpi, title=title, subtitle=subtitle)
+    subtitle = report_subtitle(scope, mode)
+    plot_stress(individual, summary, folder / "stress.png", dpi, kind=kind, scope=scope, mode=mode)
 
     shown = individual[[column for column in COLUMNS if column in individual]]
     shown = shown.assign(stress_status=shown.stress_status.map(STATUSES))
