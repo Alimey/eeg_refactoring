@@ -73,7 +73,16 @@ def amplitude_snr(erp, times, noise, component, window):
         erp_uv, times * 1000, (start * 1000, stop * 1000),
         sign=1, polarity=polarity, template_latency=template_latency, require_sign=True,
     )
+    source = "local_peak"
+    if not np.isfinite(peak_uv):
+        candidates = np.flatnonzero((times >= start) & (times < stop) & np.isfinite(erp_uv))
+        source = "unavailable"
+        if len(candidates):
+            idx = candidates[np.argmax(polarity * erp_uv[candidates])]
+            peak_uv, latency_ms = erp_uv[idx], times[idx] * 1000
+            source = "window_extremum"
+
     noise_rms_uv = np.sqrt(np.mean(erp_uv[noise] ** 2))
-    amplitude_uv = abs(peak_uv)
+    amplitude_uv = polarity * peak_uv
     ratio = amplitude_uv / noise_rms_uv if noise_rms_uv > 0 else np.nan
-    return amplitude_uv, latency_ms, noise_rms_uv, ratio if np.isfinite(ratio) else np.nan
+    return amplitude_uv, latency_ms, noise_rms_uv, ratio if np.isfinite(ratio) else np.nan, source

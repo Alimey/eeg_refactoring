@@ -63,6 +63,9 @@ class SensitivityTests(unittest.TestCase):
         self.assertEqual(comparisons.iloc[0].mean_snr_difference, 42.5)
         self.assertEqual(comparisons.iloc[0].p_raw, .5)
         self.assertTrue(np.isnan(comparisons.iloc[1].p_raw))
+        amplitude_pairs = adjacent_comparisons(p100, "snr_amplitude", 123)
+        self.assertEqual(amplitude_pairs.iloc[0].n_participants, 2)
+        self.assertEqual(pooled.peak_source.iloc[0], "window_extremum")
 
         cfg = SimpleNamespace(CENTER=0, EPOCH_TRANSITION="to_test", PARTICIPANT_IDS=ids,
                               P100_WINDOW_S=windows["P100"], N145_WINDOW_S=windows["N145"])
@@ -114,20 +117,28 @@ class SensitivityTests(unittest.TestCase):
                 boundary = response[times == .120].item()
                 self.assertEqual(boundary, component == "N145")
                 power = power_snr(erp, response, noise)
-                amplitude, latency, rms, snr = amplitude_snr(erp, times, noise, component, window)
+                amplitude, latency, rms, snr, source = amplitude_snr(erp, times, noise, component, window)
                 self.assertAlmostEqual(power, np.mean(erp_uv[response] ** 2) / 4)
                 self.assertAlmostEqual(amplitude, expected_amp)
                 self.assertAlmostEqual(latency, expected_latency)
                 self.assertAlmostEqual(rms, 2)
                 self.assertAlmostEqual(snr, expected_amp / 2)
+                self.assertEqual(source, "local_peak")
 
-    def test_amplitude_is_unavailable_without_negative_peak(self):
+    def test_amplitude_uses_window_extremum_even_with_opposite_polarity(self):
         times = np.arange(-200, 301) / 1000
-        _, noise = snr_windows(times, (.12, .21), "N145")
-        erp = np.ones(len(times)) * 1e-6
-        amplitude, latency, rms, snr = amplitude_snr(erp, times, noise, "N145", (.12, .21))
-        self.assertTrue(np.isnan([amplitude, latency, snr]).all())
-        self.assertAlmostEqual(rms, 1)
+        for component, sign in (("P100", 1), ("N145", -1)):
+            with self.subTest(component=component):
+                window = DEFAULT_COMPONENT_WINDOWS[component]
+                response, noise = snr_windows(times, window, component)
+                erp = np.ones(len(times)) * 1e-6
+                erp[response] = -sign * 2e-6
+                amplitude, latency, rms, snr, source = amplitude_snr(erp, times, noise, component, window)
+                self.assertAlmostEqual(amplitude, -2)
+                self.assertAlmostEqual(latency, window[0] * 1000)
+                self.assertAlmostEqual(rms, 1)
+                self.assertAlmostEqual(snr, -2)
+                self.assertEqual(source, "window_extremum")
 
 
 if __name__ == "__main__":

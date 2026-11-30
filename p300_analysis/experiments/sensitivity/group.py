@@ -48,7 +48,7 @@ def participant_snr(recordings, participant_ids, component_windows):
             rows.append((person, direction, nominal, component, len(cell), sources, n_epochs, actual_dE, snr, *amplitude))
     columns = [
         "participant", *CONDITIONS, "component", "n_recordings", "recordings", "n_epochs", "actual_dE",
-        "snr_linear", "peak_amplitude_uv", "peak_latency_ms", "noise_rms_uv", "snr_amplitude",
+        "snr_linear", "peak_amplitude_uv", "peak_latency_ms", "noise_rms_uv", "snr_amplitude", "peak_source",
     ]
     return pd.DataFrame(rows, columns=columns)
 
