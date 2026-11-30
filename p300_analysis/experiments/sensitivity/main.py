@@ -25,7 +25,7 @@ from sensitivity.analysis import (
 from sensitivity.group import (
     adjacent_comparisons, group_curve, participant_snr, recording_erps,
 )
-from sensitivity.group_plotting import plot_group_curve, plot_group_heatmap, plot_individual_direction, plt
+from sensitivity.group_plotting import plot_group_curve, plot_group_heatmap, plot_n145_amplitude, plt
 
 
 def analyze_recording(center, recording):
@@ -78,19 +78,30 @@ def save_group(cfg, participants, folder, windows, scope):
 
 
 def save_individual_snr(participants, folder, transition):
-    for index, (participant, sample) in enumerate(participants.groupby("participant"), start=1):
+    n145 = participants[participants.component == "N145"]
+    if n145.empty:
+        return
+
+    average_curves = []
+    for index, (participant, sample) in enumerate(n145.groupby("participant"), start=1):
         label = re.sub(r"[^\w.-]+", "_", str(participant)).strip("._") or "participant"
         destination = folder / f"{index:02d}_{label}"
         destination.mkdir(parents=True, exist_ok=True)
-        for direction in DIRECTIONS:
-            prefix = "plus" if direction[0] == "+" else "minus"
-            fig = plot_individual_direction(sample[sample.direction == direction], participant, direction, transition)
-            try:
-                fig.savefig(destination / f"snr_{prefix}_{direction[1:]}.png", dpi=180)
-            finally:
-                plt.close(fig)
-    if not participants.empty:
-        print(f"Индивидуальные графики сохранены в {folder}")
+        by_direction = sample.pivot(index="nominal_dE", columns="direction", values="snr_amplitude")
+        by_direction = by_direction.reindex(columns=DIRECTIONS)
+        fig = plot_n145_amplitude(by_direction.items(), f"Участник {participant} · N145 по направлениям", transition)
+        try:
+            fig.savefig(destination / "snr_n145_amplitude.png", dpi=180)
+        finally:
+            plt.close(fig)
+        average_curves.append((participant, by_direction.mean(axis=1)))
+
+    fig = plot_n145_amplitude(average_curves, "Участники · N145, среднее по направлениям", transition)
+    try:
+        fig.savefig(folder / "all_participants.png", dpi=180)
+    finally:
+        plt.close(fig)
+    print(f"Индивидуальные графики сохранены в {folder}")
 
 
 def analyze_center(center, recordings):
@@ -142,7 +153,7 @@ def analyze_centers(cfg, centers, output_root):
             scope = f"центр {center}"
         participants = participant_snr(waveforms, ids, windows, getattr(cfg, "SEED", DEFAULT_SEED))
         save_group(cfg, participants, output_root / scope_dir / mode / "group", windows, scope)
-        individual_folder = output_root / "indivisual_SNR" / scope_dir / mode
+        individual_folder = output_root / "indivisual_SNR" / scope_dir / mode / "n145_amplitude"
         save_individual_snr(participants, individual_folder, TRANSITION_TITLES[mode])
     return int(incomplete)
 

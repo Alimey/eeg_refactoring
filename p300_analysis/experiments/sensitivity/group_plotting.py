@@ -36,31 +36,28 @@ def plot_group_curve(curve, scope, transition):
     return fig
 
 
-def plot_individual_direction(rows, participant, direction, transition):
-    fig, axes = plt.subplots(2, 2, figsize=(10, 6), sharex=True, layout="constrained")
-    fig.suptitle(f"Участник {participant} · направление {direction}\n{transition}")
-    contrast_axis = rows.groupby("nominal_dE").actual_dE.first().reindex(COMPARISON_LEVELS)
-    available = contrast_axis.dropna()
-    for axes_row, (component, color) in zip(axes, (("P100", "#126f9a"), ("N145", "#ad4f25"))):
-        sample = rows[rows.component == component].set_index("nominal_dE").reindex(COMPARISON_LEVELS)
-        for axis, (metric, label) in zip(axes_row, (("snr_linear", "по мощности"),
-                                                 ("snr_amplitude", "по амплитуде"))):
-            axis.set_title(f"{component} · {label}")
-            axis.grid(axis="y", color="#e4e9ef")
-            axis.set_axisbelow(True)
-            axis.plot(contrast_axis.iloc[1:], sample[metric].iloc[1:], "o-", color=color)
-            control = sample.at[0, metric]
-            if np.isfinite(control):
-                axis.plot(0, control, "o", color=color, markerfacecolor="white")
-            if sample[metric].isna().all():
-                axis.text(.5, .5, "Нет данных", ha="center", transform=axis.transAxes)
-
-    axes[-1, 0].set_xticks(available, [
-        "0\n(контроль)" if level == 0 else f"{actual:.2f}\n({level})"
-        for level, actual in available.items()
+def plot_n145_amplitude(curves, title, transition):
+    fig, axis = plt.subplots(figsize=(10, 5.5), layout="constrained")
+    fig.suptitle(f"{title}\n{transition}")
+    axis.set_xlabel("Номинальный ΔE")
+    axis.set_ylabel("Амплитудный SNR N145")
+    axis.grid(axis="y", color="#e4e9ef")
+    axis.set_axisbelow(True)
+    axis.set_xticks(COMPARISON_LEVELS, [
+        "0\n(контроль)" if level == 0 else str(level) for level in COMPARISON_LEVELS
     ])
-    fig.supxlabel("Фактическое ΔE (номинальное в скобках)")
-    fig.supylabel("SNR")
+
+    markers = ("o", "s", "^", "D")
+    colors = plt.get_cmap("tab10").colors
+    for index, (label, snr) in enumerate(curves):
+        snr = snr.reindex(COMPARISON_LEVELS)
+        cycle, color_index = divmod(index, len(colors))
+        marker, color = markers[cycle % len(markers)], colors[color_index]
+        axis.plot(COMPARISON_LEVELS[1:], snr.iloc[1:], marker=marker, color=color, label=str(label))
+        if np.isfinite(snr.at[0]):
+            axis.plot(0, snr.at[0], marker=marker, color=color, markerfacecolor="white")
+
+    axis.legend(loc="center left", bbox_to_anchor=(1.02, .5), frameon=False)
     return fig
 
 
