@@ -147,6 +147,8 @@ class SensitivityTests(unittest.TestCase):
             self.assertEqual(len(list(folder.glob("group_snr_by_contrast_*.png"))), 2)
             individual = output / "indivisual_SNR" / "combined_centers" / "to_test" / "n145_amplitude"
             self.assertTrue((individual / "all_participants.png").is_file())
+            self.assertTrue((individual / "all_participants_amplitude.png").is_file())
+            self.assertTrue((individual / "all_participants_noise.png").is_file())
             people = sorted(path for path in individual.iterdir() if path.is_dir())
             self.assertEqual(len(people), 3)
             for person in people:
@@ -164,27 +166,35 @@ class SensitivityTests(unittest.TestCase):
 
     def test_individual_plots_use_n145_amplitude_and_average_each_person_by_contrast(self):
         participants = pd.DataFrame([
-            ("P1", "P100", "+a", 3, 100, 100),
-            ("P1", "N145", "+a", 3, 200, 2),
-            ("P1", "N145", "-a", 3, 400, 4),
-            ("P1", "N145", "+b", 6, 600, 6),
-            ("P2", "N145", "+a", 3, 800, 8),
-        ], columns=["participant", "component", "direction", "nominal_dE", "snr_linear", "snr_amplitude"])
+            ("P1", "P100", "+a", 3, 100, 100, 100, 1),
+            ("P1", "N145", "+a", 3, 200, 2, 4, 2),
+            ("P1", "N145", "-a", 3, 400, 4, 12, 3),
+            ("P1", "N145", "+b", 3, 500, np.nan, 999, 0),
+            ("P1", "N145", "+b", 6, 600, 6, 6, 1),
+            ("P2", "N145", "+a", 3, 800, 8, 16, 2),
+        ], columns=["participant", "component", "direction", "nominal_dE", "snr_linear", "snr_amplitude",
+                    "peak_amplitude_uv", "noise_rms_uv"])
 
         figures = []
 
-        def capture(curves, title, transition):
-            figures.append(dict(curves))
+        def capture(curves, title, transition, **kwargs):
+            figures.append((dict(curves), kwargs))
             return main.plt.figure()
 
-        with TemporaryDirectory() as temp, patch.object(main, "plot_n145_amplitude", side_effect=capture):
+        with TemporaryDirectory() as temp, patch.object(main, "plot_n145_curves", side_effect=capture):
             main.save_individual_snr(participants, Path(temp), "Reference → Test")
 
-        self.assertEqual(list(figures[0]), config.DIRECTIONS)
-        self.assertEqual(figures[0]["+a"].at[3], 2)
-        self.assertEqual(figures[0]["-a"].at[3], 4)
-        self.assertEqual(figures[-1]["P1"].to_dict(), {3: 3, 6: 6})
-        self.assertEqual(figures[-1]["P2"].to_dict(), {3: 8})
+        directions = figures[0][0]
+        self.assertEqual(list(directions), config.DIRECTIONS)
+        self.assertEqual(directions["+a"].at[3], 2)
+        self.assertEqual(directions["-a"].at[3], 4)
+        snr, amplitude, noise = figures[-3:]
+        self.assertEqual(snr[0]["P1"].to_dict(), {3: 3, 6: 6})
+        self.assertEqual(snr[0]["P2"].to_dict(), {3: 8})
+        self.assertEqual(amplitude[0]["P1"].to_dict(), {3: 8, 6: 6})
+        self.assertEqual(noise[0]["P1"].to_dict(), {3: 2.5, 6: 1})
+        self.assertTrue(snr[1]["show_control"])
+        self.assertFalse(amplitude[1]["show_control"] or noise[1]["show_control"])
 
     def test_noise_control_uses_the_same_first_contrast_epochs_and_pairs_with_three(self):
         times = np.arange(-200, 301) / 1000

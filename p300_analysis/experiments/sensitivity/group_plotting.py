@@ -36,26 +36,28 @@ def plot_group_curve(curve, scope, transition):
     return fig
 
 
-def plot_n145_amplitude(curves, title, transition):
+def plot_n145_curves(curves, title, transition, ylabel="Амплитудный SNR N145", *, show_control=True):
     fig, axis = plt.subplots(figsize=(10, 5.5), layout="constrained")
     fig.suptitle(f"{title}\n{transition}")
     axis.set_xlabel("Номинальный ΔE")
-    axis.set_ylabel("Амплитудный SNR N145")
+    axis.set_ylabel(ylabel)
     axis.grid(axis="y", color="#e4e9ef")
     axis.set_axisbelow(True)
-    axis.set_xticks(COMPARISON_LEVELS, [
-        "0\n(контроль)" if level == 0 else str(level) for level in COMPARISON_LEVELS
+    measured_levels = COMPARISON_LEVELS[1:]
+    ticks = COMPARISON_LEVELS if show_control else measured_levels
+    axis.set_xticks(ticks, [
+        "0\n(контроль)" if level == 0 else str(level) for level in ticks
     ])
 
     markers = ("o", "s", "^", "D")
     colors = plt.get_cmap("tab10").colors
-    for index, (label, snr) in enumerate(curves):
-        snr = snr.reindex(COMPARISON_LEVELS)
+    for index, (label, values) in enumerate(curves):
         cycle, color_index = divmod(index, len(colors))
         marker, color = markers[cycle % len(markers)], colors[color_index]
-        axis.plot(COMPARISON_LEVELS[1:], snr.iloc[1:], marker=marker, color=color, label=str(label))
-        if np.isfinite(snr.at[0]):
-            axis.plot(0, snr.at[0], marker=marker, color=color, markerfacecolor="white")
+        axis.plot(measured_levels, values.reindex(measured_levels), marker=marker, color=color, label=str(label))
+        control = values.get(0, np.nan)
+        if show_control and np.isfinite(control):
+            axis.plot(0, control, marker=marker, color=color, markerfacecolor="white")
 
     axis.legend(loc="center left", bbox_to_anchor=(1.02, .5), frameon=False)
     return fig

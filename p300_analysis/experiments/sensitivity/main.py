@@ -25,7 +25,7 @@ from sensitivity.analysis import (
 from sensitivity.group import (
     adjacent_comparisons, group_curve, participant_snr, recording_erps,
 )
-from sensitivity.group_plotting import plot_group_curve, plot_group_heatmap, plot_n145_amplitude, plt
+from sensitivity.group_plotting import plot_group_curve, plot_group_heatmap, plot_n145_curves, plt
 
 
 def analyze_recording(center, recording):
@@ -82,25 +82,35 @@ def save_individual_snr(participants, folder, transition):
     if n145.empty:
         return
 
-    average_curves = []
     for index, (participant, sample) in enumerate(n145.groupby("participant"), start=1):
         label = re.sub(r"[^\w.-]+", "_", str(participant)).strip("._") or "participant"
         destination = folder / f"{index:02d}_{label}"
         destination.mkdir(parents=True, exist_ok=True)
         by_direction = sample.pivot(index="nominal_dE", columns="direction", values="snr_amplitude")
         by_direction = by_direction.reindex(columns=DIRECTIONS)
-        fig = plot_n145_amplitude(by_direction.items(), f"Участник {participant} · N145 по направлениям", transition)
+        fig = plot_n145_curves(by_direction.items(), f"Участник {participant} · N145 по направлениям", transition)
         try:
             fig.savefig(destination / "snr_n145_amplitude.png", dpi=180)
         finally:
             plt.close(fig)
-        average_curves.append((participant, by_direction.mean(axis=1)))
 
-    fig = plot_n145_amplitude(average_curves, "Участники · N145, среднее по направлениям", transition)
-    try:
-        fig.savefig(folder / "all_participants.png", dpi=180)
-    finally:
-        plt.close(fig)
+    components = ["peak_amplitude_uv", "noise_rms_uv"]
+    values = n145[["participant", "nominal_dE", "snr_amplitude", *components]].copy()
+    values.loc[values.snr_amplitude.isna(), components] = float("nan")
+    averages = values.groupby(["participant", "nominal_dE"], as_index=False).mean()
+    for metric, filename, label in (
+        ("snr_amplitude", "all_participants.png", "Амплитудный SNR N145"),
+        ("peak_amplitude_uv", "all_participants_amplitude.png", "Амплитуда N145, мкВ"),
+        ("noise_rms_uv", "all_participants_noise.png", "RMS фона, мкВ"),
+    ):
+        curves = [(person, sample.set_index("nominal_dE")[metric])
+                  for person, sample in averages.groupby("participant")]
+        fig = plot_n145_curves(curves, f"Участники · {label}, среднее по направлениям", transition,
+                               ylabel=label, show_control=(metric == "snr_amplitude"))
+        try:
+            fig.savefig(folder / filename, dpi=180)
+        finally:
+            plt.close(fig)
     print(f"Индивидуальные графики сохранены в {folder}")
 
 
