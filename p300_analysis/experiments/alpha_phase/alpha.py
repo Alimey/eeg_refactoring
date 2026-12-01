@@ -10,6 +10,7 @@ from scipy.signal import hilbert, welch
 
 OCCIPITAL = ("O1", "Oz", "O2")
 CENTRAL = ("C3", "Cz", "C4")
+ALPHA_BAND_HZ = (8, 12)
 
 
 def read_eeg(path):
@@ -36,6 +37,19 @@ def save_figures(figures, folder, name):
     for i, figure in enumerate(np.atleast_1d(figures), start=1):
         figure.savefig(folder / f"{name}_{i:02}.png", dpi=130, bbox_inches="tight")
         plt.close(figure)
+
+
+def plot_component_diagnostics(ica, diagnostic, index, freqs, spectrum):
+    fig, (map_ax, spectrum_ax) = plt.subplots(1, 2, figsize=(8, 3.2),
+                                              width_ratios=(1, 1.6), layout="constrained")
+    ica.plot_components(picks=[index], inst=diagnostic, axes=map_ax, show=False)
+    power_db = 10 * np.log10(np.where(spectrum > 0, spectrum, np.nan))
+    spectrum_ax.axvspan(*ALPHA_BAND_HZ, color="#4477AA", alpha=0.15)
+    spectrum_ax.axvline(diagnostic.info["lowpass"], color="0.7", linestyle="--")
+    spectrum_ax.plot(freqs, power_db, color="0.15")
+    spectrum_ax.set(title="Спектр", xlabel="Частота (Гц)",
+                    ylabel="Мощность (дБ отн. 1 у.е.²/Гц)", xlim=(0, 50))
+    return fig
 
 
 def fit_alpha_ica(diagnostic):
@@ -87,7 +101,7 @@ def inspect_ica(raw, folder, n_plots, show_sources):
     sources = ica.get_sources(diagnostic).get_data()
     freqs, power = welch(sources, fs=diagnostic.info["sfreq"],
                          nperseg=min(sources.shape[1], 512), axis=-1)
-    band = (freqs >= 8) & (freqs <= 12)
+    band = (freqs >= ALPHA_BAND_HZ[0]) & (freqs <= ALPHA_BAND_HZ[1])
     flanks = ((freqs >= 5) & (freqs <= 7)) | ((freqs >= 13) & (freqs <= 16))
     rows = []
     for i, spectrum in enumerate(power):
@@ -104,8 +118,8 @@ def inspect_ica(raw, folder, n_plots, show_sources):
 
     save_figures(ica.plot_components(inst=diagnostic, show=False), folder, "topographies")
     for i in range(min(n_plots, ica.n_components_)):
-        save_figures(ica.plot_properties(diagnostic, picks=[i], show=False),
-                     folder, f"ICA{i:03}_properties")
+        figure = plot_component_diagnostics(ica, diagnostic, i, freqs, power[i])
+        save_figures(figure, folder, f"ICA{i:03}_properties")
     if show_sources:
         ica.plot_sources(diagnostic, block=True)
 
@@ -125,7 +139,7 @@ def read_alpha_phase(raw, model_path, index):
     # ICA обучена на отдельной фильтрованной копии. Фаза берётся из исходной
     # непрерывной записи в исходных отсчётах, без ресемплинга эпох.
     source = ica.get_sources(raw).get_data(picks=[index])[0]
-    bandpassed = mne.filter.filter_data(sign * source, raw.info["sfreq"], 8, 12)
+    bandpassed = mne.filter.filter_data(sign * source, raw.info["sfreq"], *ALPHA_BAND_HZ)
     analytic = hilbert(bandpassed)
     return analytic, raw.first_samp, raw.info["sfreq"], sign
 
