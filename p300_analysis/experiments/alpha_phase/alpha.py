@@ -11,6 +11,10 @@ from scipy.signal import hilbert, welch
 OCCIPITAL = ("O1", "Oz", "O2")
 CENTRAL = ("C3", "Cz", "C4")
 ALPHA_BAND_HZ = (8, 12)
+ICA_BAND_HZ = (2, 40)
+ICA_N_COMPONENTS = 20
+ICA_N_CANDIDATES = 5
+ICA_DIRECTORY = f"ica_{ICA_BAND_HZ[0]}_{ICA_BAND_HZ[1]}_{ICA_N_COMPONENTS}"
 
 
 def read_eeg(path):
@@ -53,7 +57,7 @@ def plot_component_diagnostics(ica, diagnostic, index, freqs, spectrum):
 
 
 def fit_alpha_ica(diagnostic):
-    """Выбирает число устойчивых PCA-компонент для FastICA на EEG-каналах."""
+    """Обучает FastICA на 20 устойчивых измерениях ЭЭГ."""
     data = diagnostic.get_data(reject_by_annotation="omit")
     if data.shape[1] < 2 or not np.isfinite(data).all():
         raise ValueError("Для ICA нужны конечные данные ЭЭГ после исключения плохих интервалов.")
@@ -62,62 +66,71 @@ def fit_alpha_ica(diagnostic):
     # MNE использует один масштаб для EEG-каналов и считает матрицу смешивания
     # неустойчивой при отношении наибольшей дисперсии к наименьшей от 10⁶.
     n_stable = np.count_nonzero(variances > variances[0] * 1e-6)
-    if n_stable < 2:
-        raise ValueError(
-            f"После предобработки ЭЭГ имеет {n_stable} устойчивых PCA-компонент. "
-            "Для разделения источников ICA нужны хотя бы две. "
-            "Проверьте, есть ли независимый сигнал на нескольких каналах."
-        )
-
-    variance_fraction = variances.cumsum() / variances.sum()
-    n_at_99_percent = np.searchsorted(variance_fraction, 0.99, side="right") + 1
-    n_components = min(n_at_99_percent, n_stable)
-    if n_at_99_percent == 1:
-        n_components = n_stable
-        mne.utils.logger.info(
-            f"Первая PCA-компонента объясняет {variance_fraction[0]:.3%} дисперсии. "
-            f"Для ICA используются все устойчивые компоненты ({n_components})."
-        )
-    return ICA(n_components=int(n_components), method="fastica", random_state=42,
+    if n_stable < ICA_N_COMPONENTS:
+        raise ValueError(f"Доступно устойчивых PCA-компонент: {n_stable}; "
+                         f"для этого анализа нужно {ICA_N_COMPONENTS}.")
+    return ICA(n_components=ICA_N_COMPONENTS, method="fastica", random_state=42,
                max_iter=1000).fit(diagnostic)
+
+
+def rank_alpha_components(names, components, freqs, power):
+    """Ранжирует компоненты по выраженности пика и доле весов на O1/O2."""
+    occipital = roi_indices(names, ("O1", "O2"))
+    if not occipital:
+        raise ValueError("Для отбора затылочной альфы нужен хотя бы один канал O1 или O2.")
+    posterior = roi_indices(names, OCCIPITAL)
+    central = roi_indices(names, CENTRAL)
+    band = (freqs >= ALPHA_BAND_HZ[0]) & (freqs <= ALPHA_BAND_HZ[1])
+    flanks = ((freqs >= 5) & (freqs <= 7)) | ((freqs >= 13) & (freqs <= 16))
+    if not band.any() or not flanks.any():
+        raise ValueError("Недостаточно частотных отсчётов для оценки альфа-пика.")
+
+    rows = []
+    for i, spectrum in enumerate(power):
+        topography = components[:, i]
+        weights_squared = topography ** 2
+        total_weight = weights_squared.sum()
+        occipital_fraction = weights_squared[occipital].sum() / total_weight if total_weight else 0
+        posterior_rms = np.sqrt(weights_squared[posterior].mean())
+        central_rms = np.sqrt(weights_squared[central].mean()) if central else np.nan
+        peak_index = spectrum[band].argmax()
+        peak_power = spectrum[band][peak_index]
+        flank_power = spectrum[flanks].mean()
+        total_power = peak_power + flank_power
+        prominence = max(0, (peak_power - flank_power) / total_power) if total_power else 0
+        rows.append(dict(
+            ica_index=i, peak_hz=freqs[band][peak_index],
+            alpha_peak_to_flanks=peak_power / flank_power if flank_power else np.nan,
+            alpha_peak_prominence=prominence, occipital_weight_fraction=occipital_fraction,
+            alpha_score=prominence * occipital_fraction,
+            strongest_channel=names[np.abs(topography).argmax()],
+            occipital_to_central_rms=posterior_rms / central_rms if central_rms > 0 else np.nan,
+        ))
+    ranked = pd.DataFrame(rows).sort_values(["alpha_score", "ica_index"], ascending=[False, True])
+    return ranked.assign(rank=np.arange(1, len(ranked) + 1))
 
 
 def inspect_ica(raw, folder, n_plots, show_sources):
     folder.mkdir(parents=True, exist_ok=True)
     model_path = folder / "alpha-ica.fif"
     # Диагностические спектры показываются на той же полосе, что и при обучении.
-    diagnostic = raw.copy().resample(128, npad="auto").filter(1, 40)
+    diagnostic = raw.copy().resample(128, npad="auto").filter(*ICA_BAND_HZ)
     if model_path.is_file():
         ica = read_ica(model_path)
     else:
         ica = fit_alpha_ica(diagnostic)
         ica.save(model_path)
-    components = ica.get_components()
-    names = ica.ch_names
-    occipital = roi_indices(names, OCCIPITAL)
-    central = roi_indices(names, CENTRAL)
-    if not occipital:
-        raise ValueError("В ICA отсутствуют каналы O1/Oz/O2 для определения знака.")
+    if ica.n_components_ != ICA_N_COMPONENTS:
+        raise ValueError(f"{model_path}: ожидалось {ICA_N_COMPONENTS} компонент.")
     sources = ica.get_sources(diagnostic).get_data()
     freqs, power = welch(sources, fs=diagnostic.info["sfreq"],
                          nperseg=min(sources.shape[1], 512), axis=-1)
-    band = (freqs >= ALPHA_BAND_HZ[0]) & (freqs <= ALPHA_BAND_HZ[1])
-    flanks = ((freqs >= 5) & (freqs <= 7)) | ((freqs >= 13) & (freqs <= 16))
-    rows = []
-    for i, spectrum in enumerate(power):
-        topography = components[:, i]
-        posterior_rms = np.sqrt(np.mean(topography[occipital] ** 2))
-        central_rms = np.sqrt(np.mean(topography[central] ** 2)) if central else np.nan
-        peak_power = spectrum[band].max()
-        flank_power = spectrum[flanks].mean()
-        rows.append(dict(ica_index=i, peak_hz=freqs[band][spectrum[band].argmax()],
-                         alpha_peak_to_flanks=peak_power / flank_power if flank_power else np.nan,
-                         strongest_channel=names[np.abs(topography).argmax()],
-                         occipital_to_central_rms=posterior_rms / central_rms if central_rms else np.nan))
-    pd.DataFrame(rows).to_csv(folder / "ica_candidates.csv", index=False)
+    ranked = rank_alpha_components(ica.ch_names, ica.get_components(), freqs, power)
+    ranked.to_csv(folder / "ica_scores.csv", index=False)
+    ranked.head(ICA_N_CANDIDATES).to_csv(folder / "ica_candidates.csv", index=False)
 
     save_figures(ica.plot_components(inst=diagnostic, show=False), folder, "topographies")
-    for i in range(min(n_plots, ica.n_components_)):
+    for i in ranked["ica_index"].head(n_plots):
         figure = plot_component_diagnostics(ica, diagnostic, i, freqs, power[i])
         save_figures(figure, folder, f"ICA{i:03}_properties")
     if show_sources:

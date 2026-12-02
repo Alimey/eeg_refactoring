@@ -1,38 +1,51 @@
-"""Регрессия выбора PCA-размерности для ICA."""
+"""Проверки размерности ICA и рейтинга затылочной альфы."""
 
 import unittest
 
 import mne
 import numpy as np
 
-from p300_analysis.experiments.alpha_phase.alpha import fit_alpha_ica
+from p300_analysis.experiments.alpha_phase.alpha import fit_alpha_ica, rank_alpha_components
 
 
-def raw_with_variances(variances):
-    sfreq = 128
-    times = np.arange(16 * sfreq) / sfreq
-    frequencies = np.array([4, 10, 21, 7])
-    data = 1e-6 * np.sqrt(variances)[:, None] * np.sin(2 * np.pi * frequencies[:, None] * times)
-    info = mne.create_info(["Fz", "Oz", "Cz", "Pz"], sfreq, "eeg")
-    return mne.io.RawArray(data, info, verbose=False)
+def synthetic_raw(rank):
+    rng = np.random.default_rng(42)
+    montage = mne.channels.make_standard_montage("standard_1020")
+    names = ["O1", "O2", "C3", "Cz", "C4", "Fp1", *montage.ch_names[3:21]]
+    names = list(dict.fromkeys(names))[:24]
+    info = mne.create_info(names, 128, "eeg")
+    data = rng.normal(size=(len(names), rank)) @ rng.laplace(size=(rank, 4096)) * 1e-6
+    raw = mne.io.RawArray(data, info, verbose=False).set_montage(montage)
+    return raw.filter(2, 40, verbose=False)
 
 
 class AlphaIcaTests(unittest.TestCase):
-    def test_keeps_weaker_sources_when_first_pca_component_explains_over_99_percent(self):
-        raw = raw_with_variances([0.99768, 0.002, 0.00032, 1e-10])
+    def test_selects_exactly_twenty_components(self):
+        raw = synthetic_raw(22)
         ica = fit_alpha_ica(raw)
-        self.assertEqual(ica.n_components_, 3)
+        self.assertEqual(ica.n_components_, 20)
         self.assertTrue(np.isfinite(ica.get_sources(raw).get_data()).all())
 
-    def test_preserves_99_percent_cutoff_for_nondominant_first_component(self):
-        raw = raw_with_variances([0.75, 0.247, 0.002, 0.001])
-        self.assertEqual(fit_alpha_ica(raw).n_components_, 2)
+    def test_reports_when_there_are_fewer_than_twenty_stable_components(self):
+        with self.assertRaisesRegex(ValueError, "PCA-компонент: 19;.*20"):
+            fit_alpha_ica(synthetic_raw(19))
 
-    def test_reports_when_there_are_too_few_stable_components(self):
-        for variances, n_stable in [([1, 1e-9, 0, 0], 1), ([0, 0, 0, 0], 0)]:
-            with self.subTest(variances=variances):
-                with self.assertRaisesRegex(ValueError, rf"{n_stable} устойчивых PCA"):
-                    fit_alpha_ica(raw_with_variances(variances))
+    def test_ranking_rewards_both_alpha_peak_and_occipital_localization(self):
+        names = ["O1", "O2", "Cz", "Fz"]
+        freqs = np.arange(20)
+        # 0: затылочный и с пиком; 1: затылочный без пика;
+        # 2: ещё более выраженный пик, но центральная топография.
+        maps = np.array([[2, 2, 0.1], [-2, 2, 0.1], [1, 0, 3], [0, 0, 0]])
+        power = np.ones((3, len(freqs)))
+        power[[0, 2], 10] = [8, 100]
+        ranked = rank_alpha_components(names, maps, freqs, power)
+        self.assertEqual(ranked["ica_index"].tolist(), [0, 2, 1])
+        self.assertEqual(ranked["rank"].tolist(), [1, 2, 3])
+        self.assertEqual(ranked.iloc[0]["peak_hz"], 10)
+        np.testing.assert_allclose(
+            ranked["alpha_score"],
+            rank_alpha_components(names, -10 * maps, freqs, 3 * power)["alpha_score"],
+        )
 
 
 if __name__ == "__main__":

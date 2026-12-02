@@ -19,7 +19,10 @@ from peaks import extract_local_peak
 from xdawn import fit_xdawn
 
 from experiments.alpha_phase import settings
-from experiments.alpha_phase.alpha import inspect_ica, phase_at_events, read_alpha_phase, read_eeg
+from experiments.alpha_phase.alpha import (
+    ICA_BAND_HZ, ICA_DIRECTORY, ICA_N_CANDIDATES, ICA_N_COMPONENTS,
+    inspect_ica, phase_at_events, read_alpha_phase, read_eeg,
+)
 from experiments.alpha_phase.analysis import label_phases, subject_contrasts, summarize
 
 
@@ -136,8 +139,8 @@ def main():
     common.add_argument("--output-dir", type=Path, default=settings.RESULTS_DIR)
     commands = parser.add_subparsers(dest="command", required=True)
     diagnostics = commands.add_parser("inspect", parents=[common], help="Обучить ICA и сохранить графики")
-    diagnostics.add_argument("--properties", type=int, default=settings.ICA_PROPERTIES,
-                             help="Сколько первых компонент показать подробно")
+    diagnostics.add_argument("--properties", type=int, default=ICA_N_CANDIDATES,
+                             help="Сколько лучших по рейтингу компонент показать подробно")
     diagnostics.add_argument("--show-sources", action="store_true", help="Открыть просмотр временных рядов")
     run = commands.add_parser("analyze", parents=[common], help="Сравнить P1 в двух фазовых группах")
     run.add_argument("--ica-component", action="append", default=[], metavar="RECORDING=INDEX",
@@ -155,28 +158,33 @@ def main():
     if any(recording not in available for recording in recordings):
         parser.error(f"Записи центра {args.center}: {', '.join(available)}")
     center_folder = args.output_dir / f"center_{args.center}"
-    models = {name: center_folder / "ica" / name / "alpha-ica.fif" for name in recordings}
+    ica_folder = center_folder / ICA_DIRECTORY
+    models = {name: ica_folder / name / "alpha-ica.fif" for name in recordings}
+    if args.command == "inspect":
+        if args.properties < 0:
+            parser.error("--properties должно быть ≥ 0")
+        failures = []
+        for name in recordings:
+            path = bdf_path(args.center, name)
+            try:
+                inspect_ica(read_eeg(path), models[name].parent, args.properties, args.show_sources)
+            except (OSError, ValueError) as error:
+                failures.append(f"{name}: {error}")
+        print(f"Диагностика ICA: {ica_folder}", flush=True)
+        if failures:
+            parser.error("Не удалось обработать записи:\n" + "\n".join(failures))
+        return
+
+    if (not 0 < args.half_width_deg < 90 or args.min_epochs < 1
+            or not np.isfinite(args.phase_latency_ms)):
+        parser.error("Полуширина должна быть между 0° и 90°, задержка конечной, минимум эпох ≥ 1.")
+    choices = parse_choices(args.ica_component, recordings, parser)
     paths = [bdf_path(args.center, name) for name in recordings]
-    if args.command == "analyze":
-        if (not 0 < args.half_width_deg < 90 or args.min_epochs < 1
-                or not np.isfinite(args.phase_latency_ms)):
-            parser.error("Полуширина должна быть между 0° и 90°, задержка конечной, минимум эпох ≥ 1.")
-        choices = parse_choices(args.ica_component, recordings, parser)
-        paths += list(models.values())
-        paths += [bdf_path(args.center, name).with_name(config.FILE_NAMES["timestamps"])
-                  for name in recordings]
-    elif args.properties < 0:
-        parser.error("--properties должно быть ≥ 0")
+    paths += [path.with_name(config.FILE_NAMES["timestamps"]) for path in paths]
+    paths += list(models.values())
     missing = [str(path) for path in paths if not path.is_file()]
     if missing:
         parser.error("Отсутствуют входные файлы:\n" + "\n".join(missing))
-
-    if args.command == "inspect":
-        for name in recordings:
-            inspect_ica(read_eeg(bdf_path(args.center, name)), models[name].parent,
-                        args.properties, args.show_sources)
-        print(f"Диагностика ICA: {center_folder / 'ica'}")
-        return
 
     all_trials, subject_rows, all_settings = [], [], []
     all_waves = {contrast: [] for contrast in config.CONTRASTS}
@@ -196,6 +204,7 @@ def main():
     people.to_csv(folder / "subjects.csv", index=False)
     summary.to_csv(folder / "summary.csv", index=False)
     manifest = dict(center=args.center, transition=args.transition,
+                    ica_training_band_hz=ICA_BAND_HZ, ica_n_components=ICA_N_COMPONENTS,
                     phase_latency_ms=args.phase_latency_ms, phase_band_hz=[8, 12],
                     half_width_deg=args.half_width_deg, min_epochs=args.min_epochs,
                     records=all_settings)
