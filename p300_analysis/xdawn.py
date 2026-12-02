@@ -9,7 +9,7 @@ from config import (
 )
 
 
-def fit_xdawn(all_epochs):
+def fit_xdawn(all_epochs, reg=None):
     """Обучает xDAWN на всех эпохах в заданном окне без разделения по контрастам."""
     train_epochs = all_epochs.copy().crop(
         tmin=XDAWN_TRAIN_START / 1000.0,
@@ -28,7 +28,7 @@ def fit_xdawn(all_epochs):
         verbose=False,
     )
 
-    xd = Xdawn(n_components=N_COMPONENTS, correct_overlap=False)
+    xd = Xdawn(n_components=N_COMPONENTS, correct_overlap=False, reg=reg)
     xd.fit(train_epochs_xdawn)
 
     return xd.filters_["stim"][:N_COMPONENTS], xd.patterns_["stim"][:N_COMPONENTS]

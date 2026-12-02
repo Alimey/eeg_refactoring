@@ -23,8 +23,9 @@ def person_process(center, folder_name, include_event_details=False, transition=
     raw.set_montage("standard_1020", match_case=False, on_missing="warn")
     if raw_preprocess is not None:
         raw_preprocess(raw)
-    raw.filter(0.5, 70.0)
-    raw.notch_filter([50, 100, 150])
+    skip = ("edge", "bad_acq_skip", "BAD_alpha_artifact")
+    raw.filter(0.5, 70.0, skip_by_annotation=skip)
+    raw.notch_filter([50, 100, 150], skip_by_annotation=skip)
 
     with open(timestamps_path, "r", encoding="utf-8") as f:
         timestamps_json = json.load(f)

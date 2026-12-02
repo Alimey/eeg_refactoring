@@ -2,10 +2,12 @@
 
 import numpy as np
 import pandas as pd
-from scipy.stats import permutation_test
+from itertools import product
+
+from scipy.stats import PermutationMethod, wilcoxon
 
 
-PHASE_CENTERS = {"peak": 90.0, "trough": 270.0}
+PHASE_CENTERS = {"peak": 0.0, "trough": 180.0}
 
 
 def label_phases(phase_deg, half_width_deg):
@@ -17,11 +19,13 @@ def label_phases(phase_deg, half_width_deg):
     return labels
 
 
-def subject_contrasts(trials, projected, times_ms, contrasts, min_epochs):
+def subject_contrasts(trials, projected, times_ms, contrasts, directions, min_epochs, pool_directions=False):
     """Усредняет только сопоставимые клетки (направление × переход)."""
     rows, waveforms, used_indices = [], {}, []
-    for contrast in contrasts:
+    for direction, contrast in product(["all"] if pool_directions else directions, contrasts):
         cell = trials[trials["nominal_de"] == contrast]
+        if not pool_directions:
+            cell = cell[cell["direction"] == direction]
         counts = dict.fromkeys(PHASE_CENTERS, 0)
         values = {name: [] for name in PHASE_CENTERS}
         waves = {name: [] for name in PHASE_CENTERS}
@@ -36,7 +40,7 @@ def subject_contrasts(trials, projected, times_ms, contrasts, min_epochs):
                 waves[name].append(projected[group.index].mean(axis=0))
                 counts[name] += len(group)
                 used_indices.extend(group.index)
-        row = dict(nominal_de=contrast, n_strata=n_strata, n_epochs=len(cell),
+        row = dict(direction=direction, nominal_de=contrast, n_strata=n_strata, n_epochs=len(cell),
                    n_phase_unavailable=int((cell["phase_group"] == "unavailable").sum()))
         for name in PHASE_CENTERS:
             row[f"n_{name}_available"] = int((cell["phase_group"] == name).sum())
@@ -45,24 +49,28 @@ def subject_contrasts(trials, projected, times_ms, contrasts, min_epochs):
         row["peak_minus_trough"] = row["mean_peak"] - row["mean_trough"]
         rows.append(row)
         if n_strata:
-            waveforms[contrast] = (times_ms, np.mean(waves["peak"], axis=0),
+            waveforms[(direction, contrast)] = (times_ms, np.mean(waves["peak"], axis=0),
                                    np.mean(waves["trough"], axis=0))
     return rows, waveforms, used_indices
 
 
-def summarize(subjects):
+def summarize(subjects, group_by=("direction", "nominal_de")):
     rows = []
-    for contrast, group in subjects.groupby("nominal_de", sort=True):
+    for keys, group in subjects.groupby(list(group_by), sort=False):
         paired = group.dropna(subset=["peak_minus_trough"])
         differences = paired["peak_minus_trough"].to_numpy()
-        p_value = np.nan
+        statistic = p_value = np.nan
         if len(differences) >= 2:
-            p_value = permutation_test(
-                (differences,), np.mean, permutation_type="samples",
-                n_resamples=np.inf, alternative="two-sided",
-            ).pvalue
+            if np.any(differences):
+                test = wilcoxon(
+                    differences, alternative="two-sided",
+                    method=PermutationMethod(n_resamples=np.inf),
+                )
+                statistic, p_value = test.statistic, test.pvalue
+            else:
+                statistic, p_value = 0.0, 1.0
         rows.append(dict(
-            nominal_de=contrast, n_subjects_total=len(group), n_subjects_paired=len(paired),
+            **dict(zip(group_by, keys)), n_subjects_total=len(group), n_subjects_paired=len(paired),
             n_epochs=int(group["n_epochs"].sum()),
             n_phase_unavailable=int(group["n_phase_unavailable"].sum()),
             n_peak_available=int(group["n_peak_available"].sum()),
@@ -71,7 +79,8 @@ def summarize(subjects):
             n_trough_used=int(group["n_trough_used"].sum()),
             mean_peak=paired["mean_peak"].mean(), mean_trough=paired["mean_trough"].mean(),
             peak_minus_trough=paired["peak_minus_trough"].mean(),
-            p_value=p_value,
+            median_peak_minus_trough=np.median(differences) if len(differences) else np.nan,
+            wilcoxon_w=statistic, p_value=p_value,
         ))
     summary = pd.DataFrame(rows)
     tested = summary["p_value"].dropna().sort_values()
