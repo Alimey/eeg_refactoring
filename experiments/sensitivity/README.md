@@ -5,7 +5,7 @@
 
 ## Запуск
 
-Из папки `p300_analysis`:
+Из корня репозитория запустите команду
 
 ```bash
 cp experiments/sensitivity/settings.example.py experiments/sensitivity/settings.py
@@ -15,7 +15,7 @@ python experiments/sensitivity/main.py
 
 Копируйте шаблон, если локального `settings.py` ещё нет. Задайте `CENTER`
 для одного центра или `ALL_CENTERS = True` для всех. Скрипт берёт записи
-из `DATA_FOLDERS_DICT` в `p300_analysis/config.py`. Если у человека несколько
+из `DATA_FOLDERS_DICT` в `config.py`. Если у человека несколько
 записей, задайте им один идентификатор в `PARTICIPANT_IDS`, например
 `{"папка_1": "P01", "папка_2": "P01"}`. По умолчанию каждая папка считается
 отдельным участником.

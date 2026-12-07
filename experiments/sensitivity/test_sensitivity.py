@@ -9,7 +9,7 @@ import mne
 import numpy as np
 import pandas as pd
 
-from p300_analysis.experiments.sensitivity import main
+from experiments.sensitivity import main
 import config
 import group_analysis
 from sensitivity.analysis import (

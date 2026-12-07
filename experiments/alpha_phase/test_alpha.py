@@ -5,7 +5,7 @@ import unittest
 import mne
 import numpy as np
 
-from p300_analysis.experiments.alpha_phase.alpha import dominant_alpha_peak, fit_alpha_ssd
+from experiments.alpha_phase.alpha import dominant_alpha_peak, fit_alpha_ssd
 
 
 class AlphaSsdTests(unittest.TestCase):
